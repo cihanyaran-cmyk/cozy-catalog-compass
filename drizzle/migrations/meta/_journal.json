@@ -85,6 +85,13 @@
       "when": 1795267823142,
       "tag": "0011_whatsapp_admin_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1795269184352,
+      "tag": "0012_supplier_balance_adjustments",
+      "breakpoints": true
     }
   ]
 }

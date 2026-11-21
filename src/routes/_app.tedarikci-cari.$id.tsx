@@ -6,6 +6,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { supabase } from "@/integrations/supabase/client";
 import { PRODUCTION_LABELS } from "@/lib/production";
 import { formatTL, formatDate } from "@/lib/format";
+import { SupplierAdjustments } from "@/components/app/SupplierAdjustments";
 
 export const Route = createFileRoute("/_app/tedarikci-cari/$id")({
   head: () => ({ meta: [
@@ -32,6 +33,7 @@ function SupplierLedger() {
     {info.isError || purchases.isError || payments.isError ? <p role="alert" className="text-destructive">Cari bilgileri yüklenemedi.</p> : null}
     <div className="grid gap-4 border-y py-5 sm:grid-cols-2"><div><p className="text-sm text-muted-foreground">İşlenmiş cari borç</p><p className="font-display text-2xl font-semibold">{formatTL(info.data?.balance ?? 0)}</p></div><div><p className="text-sm text-muted-foreground">Onaylı, henüz teslim alınmamış siparişler</p><p className="font-display text-2xl font-semibold">{formatTL(pending.reduce((sum, p) => sum + Number(p.total), 0))}</p></div></div>
     <h2 className="font-display text-xl font-semibold">Sipariş & mal kabul</h2><Table><TableHeader><TableRow><TableHead>No</TableHead><TableHead>Ürün</TableHead><TableHead>Termin</TableHead><TableHead>Durum</TableHead><TableHead className="text-right">Tutar</TableHead></TableRow></TableHeader><TableBody>{purchases.data?.map((p) => <TableRow key={p.id}><TableCell>#{p.doc_no}{p.production_orders && <Link to="/satislar/$id" params={{ id: p.production_orders.sale_id }} className="block text-xs text-primary underline">Müşteri siparişi</Link>}</TableCell><TableCell>{p.purchase_items.map((i) => `${i.products?.name} × ${i.quantity}`).join(", ")}</TableCell><TableCell>{p.expected_date ? formatDate(p.expected_date) : "—"}</TableCell><TableCell><Badge variant={p.status === "cancelled" ? "destructive" : "secondary"}>{p.production_orders ? PRODUCTION_LABELS[p.production_orders.state] : p.status === "received" ? "Teslim alındı" : "Sipariş"}</Badge></TableCell><TableCell className="text-right">{formatTL(p.total)}</TableCell></TableRow>)}{!purchases.data?.length && <TableRow><TableCell colSpan={5} className="py-6 text-center text-muted-foreground">Sipariş yok.</TableCell></TableRow>}</TableBody></Table>
+    <SupplierAdjustments supplierId={id} />
     <h2 className="font-display text-xl font-semibold">Ödemeler</h2><Table><TableHeader><TableRow><TableHead>Tarih</TableHead><TableHead>Açıklama</TableHead><TableHead className="text-right">Tutar</TableHead></TableRow></TableHeader><TableBody>{payments.data?.map((p) => <TableRow key={p.id}><TableCell>{formatDate(p.created_at)}</TableCell><TableCell>{p.note ?? "Tedarikçi ödemesi"}</TableCell><TableCell className="text-right">{formatTL(p.amount)}</TableCell></TableRow>)}{!payments.data?.length && <TableRow><TableCell colSpan={3} className="py-6 text-center text-muted-foreground">Ödeme yok.</TableCell></TableRow>}</TableBody></Table>
   </div>;
 }

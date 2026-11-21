@@ -1342,6 +1342,44 @@ export type Database = {
           },
         ]
       }
+      supplier_balance_adjustments: {
+        Row: {
+          amount: number
+          created_at: string
+          created_by: string
+          description: string
+          direction: string
+          id: string
+          supplier_id: string
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          created_by?: string
+          description: string
+          direction: string
+          id?: string
+          supplier_id: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          created_by?: string
+          description?: string
+          direction?: string
+          id?: string
+          supplier_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "supplier_balance_adjustments_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "suppliers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       supplier_payments: {
         Row: {
           account_id: string

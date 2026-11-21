@@ -1,0 +1,64 @@
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/lib/auth";
+import { formatTL, formatDate } from "@/lib/format";
+import { explainSupplierBalance } from "@/lib/supplier-audit.functions";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+
+export function SupplierAdjustments({ supplierId }: { supplierId: string }) {
+  const { hasRole, session } = useAuth();
+  const canEdit = hasRole("accounting");
+  const qc = useQueryClient();
+  const explain = useServerFn(explainSupplierBalance);
+  const [direction, setDirection] = useState<"increase" | "decrease">("increase");
+  const [amount, setAmount] = useState("");
+  const [description, setDescription] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [analysis, setAnalysis] = useState<{ text: string; expected: number; recorded: number } | null>(null);
+  const [analyzing, setAnalyzing] = useState(false);
+  const list = useQuery({ queryKey: ["supplier-adjustments", supplierId], queryFn: async () => {
+    const { data, error } = await supabase.from("supplier_balance_adjustments").select("*").eq("supplier_id", supplierId).order("created_at", { ascending: false });
+    if (error) throw error; return data ?? [];
+  } });
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    const value = Number(amount.replace(",", "."));
+    if (!(value > 0) || description.trim().length < 3) { toast.error("Geçerli tutar ve en az 3 karakter açıklama girin."); return; }
+    setSaving(true);
+    const { error } = await supabase.from("supplier_balance_adjustments").insert({ supplier_id: supplierId, direction, amount: value, description: description.trim(), created_by: session!.user.id });
+    setSaving(false);
+    if (error) { toast.error("Hareket kaydedilemedi."); return; }
+    toast.success("Bakiye hareketi işlendi.");
+    setAmount(""); setDescription("");
+    qc.invalidateQueries({ queryKey: ["supplier-adjustments", supplierId] });
+    qc.invalidateQueries({ queryKey: ["supplier", supplierId] });
+  }
+  async function analyze() {
+    setAnalyzing(true);
+    try { setAnalysis(await explain({ data: { supplierId } })); }
+    catch (e) { toast.error(e instanceof Error ? e.message : "Analiz yapılamadı."); }
+    finally { setAnalyzing(false); }
+  }
+
+  return <section className="space-y-4">
+    <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-display text-xl font-semibold">Bakiye hareketleri</h2>
+      {canEdit && <Button variant="outline" onClick={analyze} disabled={analyzing}>{analyzing ? "İnceleniyor…" : "Yapay zekâ ile tutarsızlık ara"}</Button>}</div>
+    {analysis && <div className="rounded-md border bg-muted/40 p-4 text-sm"><p className="mb-2 text-muted-foreground">Kayıtlı bakiye {formatTL(analysis.recorded)} · Hareketlerden hesaplanan {formatTL(analysis.expected)}</p><p className="whitespace-pre-wrap">{analysis.text}</p></div>}
+    {canEdit && <form onSubmit={save} className="grid gap-3 sm:grid-cols-[180px_160px_1fr_auto] sm:items-start">
+      <select aria-label="Yön" value={direction} onChange={(e) => setDirection(e.target.value as "increase" | "decrease")} className="h-9 rounded-md border bg-background px-2 text-sm"><option value="increase">Borç artışı</option><option value="decrease">Borç azalışı</option></select>
+      <Input aria-label="Tutar" inputMode="decimal" placeholder="Tutar (₺)" value={amount} onChange={(e) => setAmount(e.target.value)} />
+      <Textarea aria-label="Açıklama" placeholder="Açıklama (ör. fiyat farkı faturası)" rows={1} maxLength={500} value={description} onChange={(e) => setDescription(e.target.value)} />
+      <Button type="submit" disabled={saving}>{saving ? "Kaydediliyor…" : "Hareketi işle"}</Button></form>}
+    <Table><TableHeader><TableRow><TableHead>Tarih</TableHead><TableHead>Açıklama</TableHead><TableHead className="text-right">Tutar</TableHead></TableRow></TableHeader><TableBody>
+      {list.data?.map((a) => <TableRow key={a.id}><TableCell>{formatDate(a.created_at)}</TableCell><TableCell>{a.description}</TableCell><TableCell className="text-right">{a.direction === "increase" ? "+" : "−"}{formatTL(a.amount)}</TableCell></TableRow>)}
+      {!list.data?.length && <TableRow><TableCell colSpan={3} className="py-6 text-center text-muted-foreground">Elle girilmiş hareket yok.</TableCell></TableRow>}
+    </TableBody></Table>
+  </section>;
+}

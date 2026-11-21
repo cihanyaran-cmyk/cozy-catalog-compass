@@ -38,3 +38,4 @@ use the editor.
 - External customer/supplier portals use expiring, revocable SHA-256 hashed capabilities with audience-scoped database actions; raw secrets stay in URL fragments — prevents unrelated record access and query/referrer leaks.
 - Workflow notification delivery remains blocked until verified sending connections exist; never show generated portal links as sent messages — preserves truthful delivery state.
 - Messaging configuration is admin-only in both server functions and RLS; saved phone numbers are preferences, never connector credentials or proof of connection — avoids exposing or fabricating WhatsApp authorization.
+- Manual supplier balance corrections go only through `supplier_balance_adjustments` (insert-only, trigger updates balance, audited); AI explanations are advisory server-side reads — keeps every balance change traceable.
