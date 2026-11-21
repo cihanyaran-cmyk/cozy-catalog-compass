@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as GirisRouteImport } from './routes/giris'
+import { Route as IslemRouteImport } from './routes/islem'
 import { Route as AppAlislarRouteImport } from './routes/_app.alislar'
 import { Route as AppKasaRouteImport } from './routes/_app.kasa'
 import { Route as AppMusterilerRouteImport } from './routes/_app.musteriler'
@@ -29,6 +30,8 @@ import { Route as AppCariIdRouteImport } from './routes/_app.cari.$id'
 import { Route as AppSatislarIndexRouteImport } from './routes/_app.satislar.index'
 import { Route as AppSatislarIdRouteImport } from './routes/_app.satislar.$id'
 import { Route as AppSatislarYeniRouteImport } from './routes/_app.satislar.yeni'
+import { Route as AppTedarikciCariIdRouteImport } from './routes/_app.tedarikci-cari.$id'
+import { Route as ApiPublicWorkflowRouteImport } from './routes/api/public/workflow'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -42,6 +45,11 @@ const AppRoute = AppRouteImport.update({
 const GirisRoute = GirisRouteImport.update({
   id: '/giris',
   path: '/giris',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const IslemRoute = IslemRouteImport.update({
+  id: '/islem',
+  path: '/islem',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppAlislarRoute = AppAlislarRouteImport.update({
@@ -129,10 +137,21 @@ const AppSatislarYeniRoute = AppSatislarYeniRouteImport.update({
   path: '/satislar/yeni',
   getParentRoute: () => AppRoute,
 } as any)
+const AppTedarikciCariIdRoute = AppTedarikciCariIdRouteImport.update({
+  id: '/tedarikci-cari/$id',
+  path: '/tedarikci-cari/$id',
+  getParentRoute: () => AppRoute,
+} as any)
+const ApiPublicWorkflowRoute = ApiPublicWorkflowRouteImport.update({
+  id: '/api/public/workflow',
+  path: '/api/public/workflow',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/giris': typeof GirisRoute
+  '/islem': typeof IslemRoute
   '/alislar': typeof AppAlislarRoute
   '/kasa': typeof AppKasaRoute
   '/musteriler': typeof AppMusterilerRoute
@@ -149,11 +168,14 @@ export interface FileRoutesByFullPath {
   '/cari/$id': typeof AppCariIdRoute
   '/satislar/$id': typeof AppSatislarIdRoute
   '/satislar/yeni': typeof AppSatislarYeniRoute
+  '/tedarikci-cari/$id': typeof AppTedarikciCariIdRoute
+  '/api/public/workflow': typeof ApiPublicWorkflowRoute
   '/satislar/': typeof AppSatislarIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/giris': typeof GirisRoute
+  '/islem': typeof IslemRoute
   '/alislar': typeof AppAlislarRoute
   '/kasa': typeof AppKasaRoute
   '/musteriler': typeof AppMusterilerRoute
@@ -170,6 +192,8 @@ export interface FileRoutesByTo {
   '/cari/$id': typeof AppCariIdRoute
   '/satislar/$id': typeof AppSatislarIdRoute
   '/satislar/yeni': typeof AppSatislarYeniRoute
+  '/tedarikci-cari/$id': typeof AppTedarikciCariIdRoute
+  '/api/public/workflow': typeof ApiPublicWorkflowRoute
   '/satislar': typeof AppSatislarIndexRoute
 }
 export interface FileRoutesById {
@@ -177,6 +201,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_app': typeof AppRouteWithChildren
   '/giris': typeof GirisRoute
+  '/islem': typeof IslemRoute
   '/_app/alislar': typeof AppAlislarRoute
   '/_app/kasa': typeof AppKasaRoute
   '/_app/musteriler': typeof AppMusterilerRoute
@@ -193,6 +218,8 @@ export interface FileRoutesById {
   '/_app/cari/$id': typeof AppCariIdRoute
   '/_app/satislar/$id': typeof AppSatislarIdRoute
   '/_app/satislar/yeni': typeof AppSatislarYeniRoute
+  '/_app/tedarikci-cari/$id': typeof AppTedarikciCariIdRoute
+  '/api/public/workflow': typeof ApiPublicWorkflowRoute
   '/_app/satislar/': typeof AppSatislarIndexRoute
 }
 export interface FileRouteTypes {
@@ -200,6 +227,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/giris'
+    | '/islem'
     | '/alislar'
     | '/kasa'
     | '/musteriler'
@@ -216,11 +244,14 @@ export interface FileRouteTypes {
     | '/cari/$id'
     | '/satislar/$id'
     | '/satislar/yeni'
+    | '/tedarikci-cari/$id'
+    | '/api/public/workflow'
     | '/satislar/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/giris'
+    | '/islem'
     | '/alislar'
     | '/kasa'
     | '/musteriler'
@@ -237,12 +268,15 @@ export interface FileRouteTypes {
     | '/cari/$id'
     | '/satislar/$id'
     | '/satislar/yeni'
+    | '/tedarikci-cari/$id'
+    | '/api/public/workflow'
     | '/satislar'
   id:
     | '__root__'
     | '/'
     | '/_app'
     | '/giris'
+    | '/islem'
     | '/_app/alislar'
     | '/_app/kasa'
     | '/_app/musteriler'
@@ -259,6 +293,8 @@ export interface FileRouteTypes {
     | '/_app/cari/$id'
     | '/_app/satislar/$id'
     | '/_app/satislar/yeni'
+    | '/_app/tedarikci-cari/$id'
+    | '/api/public/workflow'
     | '/_app/satislar/'
   fileRoutesById: FileRoutesById
 }
@@ -266,6 +302,8 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRoute: typeof AppRouteWithChildren
   GirisRoute: typeof GirisRoute
+  IslemRoute: typeof IslemRoute
+  ApiPublicWorkflowRoute: typeof ApiPublicWorkflowRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -289,6 +327,13 @@ declare module '@tanstack/react-router' {
       path: '/giris'
       fullPath: '/giris'
       preLoaderRoute: typeof GirisRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/islem': {
+      id: '/islem'
+      path: '/islem'
+      fullPath: '/islem'
+      preLoaderRoute: typeof IslemRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/alislar': {
@@ -410,6 +455,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSatislarYeniRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/tedarikci-cari/$id': {
+      id: '/_app/tedarikci-cari/$id'
+      path: '/tedarikci-cari/$id'
+      fullPath: '/tedarikci-cari/$id'
+      preLoaderRoute: typeof AppTedarikciCariIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/api/public/workflow': {
+      id: '/api/public/workflow'
+      path: '/api/public/workflow'
+      fullPath: '/api/public/workflow'
+      preLoaderRoute: typeof ApiPublicWorkflowRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -430,6 +489,7 @@ interface AppRouteChildren {
   AppCariIdRoute: typeof AppCariIdRoute
   AppSatislarIdRoute: typeof AppSatislarIdRoute
   AppSatislarYeniRoute: typeof AppSatislarYeniRoute
+  AppTedarikciCariIdRoute: typeof AppTedarikciCariIdRoute
   AppSatislarIndexRoute: typeof AppSatislarIndexRoute
 }
 
@@ -450,6 +510,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppCariIdRoute: AppCariIdRoute,
   AppSatislarIdRoute: AppSatislarIdRoute,
   AppSatislarYeniRoute: AppSatislarYeniRoute,
+  AppTedarikciCariIdRoute: AppTedarikciCariIdRoute,
   AppSatislarIndexRoute: AppSatislarIndexRoute,
 }
 
@@ -459,6 +520,8 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRoute: AppRouteWithChildren,
   GirisRoute: GirisRoute,
+  IslemRoute: IslemRoute,
+  ApiPublicWorkflowRoute: ApiPublicWorkflowRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

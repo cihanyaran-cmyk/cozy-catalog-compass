@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -21,6 +21,7 @@ export const Route = createFileRoute("/_app/tedarikciler")({
     { name: "description", content: "Tedarikçi kartları ve borç durumu." },
     { property: "og:title", content: "Tedarikçiler — CA MAĞAZA TAKİP" },
     { property: "og:description", content: "Tedarikçi kartları." },
+    { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
   ] }),
   component: Suppliers,
 });
@@ -57,7 +58,7 @@ function Suppliers() {
         <TableBody>
           {(list.data ?? []).length === 0 && <TableRow><TableCell colSpan={5} className="py-10 text-center text-muted-foreground">Henüz tedarikçi yok.</TableCell></TableRow>}
           {list.data?.map((s) => (
-            <TableRow key={s.id}><TableCell className="font-medium">{s.name}</TableCell><TableCell>{s.contact_name}</TableCell><TableCell>{s.phone}</TableCell>
+            <TableRow key={s.id}><TableCell className="font-medium"><Link to="/tedarikci-cari/$id" params={{ id: s.id }} className="text-primary hover:underline">{s.name}</Link></TableCell><TableCell>{s.contact_name}</TableCell><TableCell>{s.phone}</TableCell>
               <TableCell className="text-right">{formatTL(s.balance)}</TableCell>
               <TableCell className="whitespace-nowrap text-right">{canWrite && <>
                 <Button size="icon" variant="ghost" aria-label="Düzenle" onClick={() => { setEditing(s); setForm({ name: s.name, contact_name: s.contact_name ?? "", phone: s.phone ?? "", email: s.email ?? "", address: s.address ?? "", tax_no: s.tax_no ?? "", notes: s.notes ?? "" }); setOpen(true); }}><Pencil /></Button>

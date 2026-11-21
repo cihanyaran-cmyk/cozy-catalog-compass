@@ -41,3 +41,10 @@ Proje çok büyük olduğu için tek seferde değil, birbirine bağlı çalışa
 - Kritik iş kuralları (stok, cari bakiye) veritabanı fonksiyonları ve tetikleyicilerle atomik işlenir
 - Tüm tablolarda RLS + rol kontrolü, şube kimliği (branch_id)
 - Her aşama sonunda testler ve tarayıcıda uçtan uca kontrol
+
+## Teklif → üretim → teslimat iletişimi
+- [ ] Müşteri teklif onayı, ürün bazlı değiştirilebilir tedarikçi ve otomatik alış siparişi
+- [ ] Tedarikçi onay / ret / ürün hazır ekranı; siparişler ve mal kabulde cari işleme
+- [ ] Müşteri sevkiyat onayı, mesajlaşma ve teslimden 7 gün sonra memnuniyet anketi
+- [ ] Termin tarihinden 5 gün önce hatırlatma ve otomatik e-posta / WhatsApp gönderimi — alan adı doğrulaması ve WhatsApp bağlantısı bekleniyor
+- [ ] Mağaza bildirim adresi: mobiliyum@calitelli.com

@@ -344,6 +344,35 @@ export type Database = {
           },
         ]
       }
+      delivery_feedback: {
+        Row: {
+          comment: string
+          created_at: string
+          rating: number
+          sale_id: string
+        }
+        Insert: {
+          comment?: string
+          created_at?: string
+          rating: number
+          sale_id: string
+        }
+        Update: {
+          comment?: string
+          created_at?: string
+          rating?: number
+          sale_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "delivery_feedback_sale_id_fkey"
+            columns: ["sale_id"]
+            isOneToOne: true
+            referencedRelation: "sales"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       installments: {
         Row: {
           amount: number
@@ -511,6 +540,119 @@ export type Database = {
             columns: ["set_id"]
             isOneToOne: false
             referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      production_lines: {
+        Row: {
+          created_at: string
+          deadline: string
+          id: string
+          production_id: string | null
+          sale_item_id: string
+          specifications: string
+          supplier_id: string
+          unit_cost: number
+        }
+        Insert: {
+          created_at?: string
+          deadline: string
+          id?: string
+          production_id?: string | null
+          sale_item_id: string
+          specifications?: string
+          supplier_id: string
+          unit_cost: number
+        }
+        Update: {
+          created_at?: string
+          deadline?: string
+          id?: string
+          production_id?: string | null
+          sale_item_id?: string
+          specifications?: string
+          supplier_id?: string
+          unit_cost?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "production_lines_production_id_fkey"
+            columns: ["production_id"]
+            isOneToOne: false
+            referencedRelation: "production_orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "production_lines_sale_item_id_fkey"
+            columns: ["sale_item_id"]
+            isOneToOne: true
+            referencedRelation: "sale_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "production_lines_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "suppliers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      production_orders: {
+        Row: {
+          accepted_at: string | null
+          created_at: string
+          id: string
+          purchase_id: string
+          ready_at: string | null
+          response_note: string | null
+          sale_id: string
+          state: string
+          supplier_id: string
+        }
+        Insert: {
+          accepted_at?: string | null
+          created_at?: string
+          id?: string
+          purchase_id: string
+          ready_at?: string | null
+          response_note?: string | null
+          sale_id: string
+          state?: string
+          supplier_id: string
+        }
+        Update: {
+          accepted_at?: string | null
+          created_at?: string
+          id?: string
+          purchase_id?: string
+          ready_at?: string | null
+          response_note?: string | null
+          sale_id?: string
+          state?: string
+          supplier_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "production_orders_purchase_id_fkey"
+            columns: ["purchase_id"]
+            isOneToOne: true
+            referencedRelation: "purchase_orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "production_orders_sale_id_fkey"
+            columns: ["sale_id"]
+            isOneToOne: false
+            referencedRelation: "sales"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "production_orders_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "suppliers"
             referencedColumns: ["id"]
           },
         ]
@@ -785,6 +927,38 @@ export type Database = {
             foreignKeyName: "sale_items_sale_id_fkey"
             columns: ["sale_id"]
             isOneToOne: false
+            referencedRelation: "sales"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sale_workflows: {
+        Row: {
+          created_at: string
+          customer_approved_at: string | null
+          sale_id: string
+          shipment_approved_at: string | null
+          stock_issued_at: string | null
+        }
+        Insert: {
+          created_at?: string
+          customer_approved_at?: string | null
+          sale_id: string
+          shipment_approved_at?: string | null
+          stock_issued_at?: string | null
+        }
+        Update: {
+          created_at?: string
+          customer_approved_at?: string | null
+          sale_id?: string
+          shipment_approved_at?: string | null
+          stock_issued_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sale_workflows_sale_id_fkey"
+            columns: ["sale_id"]
+            isOneToOne: true
             referencedRelation: "sales"
             referencedColumns: ["id"]
           },
@@ -1284,6 +1458,89 @@ export type Database = {
           },
         ]
       }
+      workflow_links: {
+        Row: {
+          audience: string
+          created_at: string
+          expires_at: string
+          id: string
+          production_id: string | null
+          revoked_at: string | null
+          sale_id: string
+          token_hash: string
+        }
+        Insert: {
+          audience: string
+          created_at?: string
+          expires_at: string
+          id?: string
+          production_id?: string | null
+          revoked_at?: string | null
+          sale_id: string
+          token_hash: string
+        }
+        Update: {
+          audience?: string
+          created_at?: string
+          expires_at?: string
+          id?: string
+          production_id?: string | null
+          revoked_at?: string | null
+          sale_id?: string
+          token_hash?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workflow_links_production_id_fkey"
+            columns: ["production_id"]
+            isOneToOne: false
+            referencedRelation: "production_orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workflow_links_sale_id_fkey"
+            columns: ["sale_id"]
+            isOneToOne: false
+            referencedRelation: "sales"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      workflow_messages: {
+        Row: {
+          author: string
+          body: string
+          created_at: string
+          created_by: string | null
+          id: string
+          sale_id: string
+        }
+        Insert: {
+          author: string
+          body: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          sale_id: string
+        }
+        Update: {
+          author?: string
+          body?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          sale_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workflow_messages_sale_id_fkey"
+            columns: ["sale_id"]
+            isOneToOne: false
+            referencedRelation: "sales"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -1299,6 +1556,15 @@ export type Database = {
       }
       close_stock_count: { Args: { _id: string }; Returns: undefined }
       confirm_sale: { Args: { _as?: string; _id: string }; Returns: undefined }
+      convert_production: { Args: { _sale: string }; Returns: undefined }
+      create_customer_workflow_link: {
+        Args: { _hash: string; _sale: string }
+        Returns: undefined
+      }
+      create_workflow_link: {
+        Args: { _hash: string; _production: string; _sale: string }
+        Returns: undefined
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -1307,6 +1573,10 @@ export type Database = {
         Returns: boolean
       }
       is_staff: { Args: { _user_id: string }; Returns: boolean }
+      prepare_production: {
+        Args: { _lines: Json; _sale: string }
+        Returns: undefined
+      }
       process_return: { Args: { _id: string }; Returns: undefined }
       recalc_sale: { Args: { _id: string }; Returns: undefined }
       receive_purchase: {
@@ -1321,6 +1591,10 @@ export type Database = {
         Args: { _note: string; _warehouse: string }
         Returns: string
       }
+      store_workflow_action: {
+        Args: { _action: string; _body?: string; _sale: string }
+        Returns: undefined
+      }
       transfer_stock: {
         Args: {
           _from: string
@@ -1330,6 +1604,15 @@ export type Database = {
           _to: string
         }
         Returns: undefined
+      }
+      workflow_portal: {
+        Args: {
+          _action?: string
+          _body?: string
+          _hash: string
+          _rating?: number
+        }
+        Returns: Json
       }
     }
     Enums: {

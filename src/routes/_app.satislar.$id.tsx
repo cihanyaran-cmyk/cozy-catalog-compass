@@ -9,6 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { PaymentForm } from "@/components/app/PaymentForm";
 import { OrderTracking } from "@/components/app/OrderTracking";
 import { InstallmentPlan } from "@/components/app/InstallmentPlan";
+import { ProductionWorkflow } from "@/components/app/ProductionWorkflow";
 import { formatTL, formatDate, formatDateTime } from "@/lib/format";
 import { DOC_LABELS, METHOD_LABELS } from "@/lib/sales";
 
@@ -18,6 +19,7 @@ export const Route = createFileRoute("/_app/satislar/$id")({
     { name: "description", content: "Satış belgesi, tahsilatlar ve çıktı." },
     { property: "og:title", content: "Belge Detayı — CA MAĞAZA TAKİP" },
     { property: "og:description", content: "Satış belgesi detayı." },
+    { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
   ] }),
   component: SaleDetail,
 });
@@ -54,7 +56,7 @@ function SaleDetail() {
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3 print:hidden">
         <Link to="/satislar" className="text-sm text-muted-foreground hover:text-foreground">← Satışlar</Link>
         <div className="flex flex-wrap gap-2">
-          {s.doc_type === "quote" && <><Button variant="secondary" onClick={() => confirm("order")}>Siparişe dönüştür</Button><Button onClick={() => confirm("sale")}>Satışa dönüştür</Button>
+          {s.doc_type === "quote" && <><Button variant="secondary" onClick={() => confirm("order")}>Stoktan siparişe dönüştür</Button><Button onClick={() => confirm("sale")}>Satışa dönüştür</Button>
             <Button variant="ghost" size="icon" aria-label="Sil" onClick={remove}><Trash2 /></Button></>}
           {s.doc_type === "order" && <Button onClick={() => confirm("sale")}>Satışa dönüştür</Button>}
           <Button variant="outline" onClick={() => window.print()}><Printer />Yazdır</Button>
@@ -70,7 +72,7 @@ function SaleDetail() {
         </div>
         <div className="grid gap-4 py-4 text-sm sm:grid-cols-2">
           <div><div className="text-muted-foreground">Müşteri</div>
-            <Link to="/cari/$id" params={{ id: s.customer_id! }} className="font-medium hover:underline">{s.customers?.full_name}</Link>
+            {s.customer_id && <Link to="/cari/$id" params={{ id: s.customer_id }} className="font-medium hover:underline">{s.customers?.full_name}</Link>}
             <div>{s.customers?.phone}</div><div className="text-muted-foreground">{s.customers?.address}</div></div>
           <div className="sm:text-right">
             {s.delivery_date && <div>Teslim tarihi: <b>{formatDate(s.delivery_date)}</b></div>}
@@ -97,13 +99,14 @@ function SaleDetail() {
         <div className="mt-12 hidden grid-cols-2 gap-8 text-center text-sm print:grid"><div className="border-t pt-2">Satıcı</div><div className="border-t pt-2">Müşteri</div></div>
       </div>
 
+      <ProductionWorkflow sale={s} />
       {s.confirmed_at && s.status !== "completed" && <OrderTracking sale={s} items={items.data ?? []} />}
 
       {s.doc_type !== "quote" && (
         <div className="mt-6 space-y-3 rounded-lg border bg-card p-5 print:hidden">
           <h2 className="font-display text-lg font-semibold">Tahsilatlar</h2>
           {pays.data?.map((p) => <div key={p.id} className="flex justify-between text-sm"><span>{formatDateTime(p.created_at)} · {METHOD_LABELS[p.method]}{p.note ? ` · ${p.note}` : ""}</span><span>{formatTL(p.amount)}</span></div>)}
-          {rem > 0 && <PaymentForm customerId={s.customer_id!} saleId={id} suggested={rem} />}
+          {rem > 0 && s.customer_id && <PaymentForm customerId={s.customer_id} saleId={id} suggested={rem} />}
         </div>
       )}
       {s.doc_type !== "quote" && s.customer_id && <InstallmentPlan saleId={id} customerId={s.customer_id} remaining={rem} />}

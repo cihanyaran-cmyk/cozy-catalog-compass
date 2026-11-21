@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatTL, formatDate } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
+import { PRODUCTION_LABELS } from "@/lib/production";
 
 export const Route = createFileRoute("/_app/alislar")({
   head: () => ({ meta: [
@@ -33,7 +34,7 @@ function Purchases() {
   const canWrite = hasRole("accounting") || hasRole("warehouse");
   const canPay = hasRole("accounting");
   const qc = useQueryClient();
-  const list = useQuery({ queryKey: ["purchases"], queryFn: async () => (await supabase.from("purchase_orders").select("*, suppliers(name), warehouses(name), purchase_items(id, quantity, unit_cost, products(name, code))").order("created_at", { ascending: false })).data ?? [] });
+  const list = useQuery({ queryKey: ["purchases"], queryFn: async () => (await supabase.from("purchase_orders").select("*, suppliers(name), warehouses(name), production_orders(state,sale_id), purchase_items(id, quantity, unit_cost, products(name, code))").order("created_at", { ascending: false })).data ?? [] });
   const suppliers = useQuery({ queryKey: ["suppliers"], queryFn: async () => (await supabase.from("suppliers").select("*").order("name")).data ?? [] });
   const warehouses = useQuery({ queryKey: ["warehouses"], queryFn: async () => (await supabase.from("warehouses").select("id,name").order("name")).data ?? [] });
   const products = useQuery({ queryKey: ["products-lite"], queryFn: async () => (await supabase.from("products").select("id,name,code,purchase_price").eq("active", true).order("name")).data ?? [] });
@@ -107,11 +108,11 @@ function Purchases() {
               <TableCell className="font-medium">#{p.doc_no}{p.invoice_no && <div className="text-xs text-muted-foreground">Fatura: {p.invoice_no}</div>}</TableCell>
               <TableCell>{formatDate(p.created_at)}</TableCell><TableCell>{p.suppliers?.name}</TableCell><TableCell>{p.warehouses?.name}</TableCell>
               <TableCell className="text-xs">{p.purchase_items.map((i) => `${i.products?.name} ×${i.quantity}`).join(", ")}</TableCell>
-              <TableCell><Badge variant={p.status === "received" ? "secondary" : p.status === "cancelled" ? "destructive" : "outline"}>{STATUS[p.status]}</Badge></TableCell>
+              <TableCell><Badge variant={p.status === "received" ? "secondary" : p.status === "cancelled" ? "destructive" : "outline"}>{p.production_orders ? PRODUCTION_LABELS[p.production_orders.state] : STATUS[p.status]}</Badge>{p.production_orders && <Link to="/satislar/$id" params={{ id: p.production_orders.sale_id }} className="mt-1 block text-xs text-primary underline">Müşteri siparişi</Link>}</TableCell>
               <TableCell className="text-right">{formatTL(p.total)}</TableCell>
               <TableCell className="whitespace-nowrap text-right">{canWrite && (p.status === "draft" || p.status === "ordered") && <>
-                <Button size="sm" onClick={() => receive(p.id)}><PackageCheck />Mal kabul</Button>
-                <Button size="icon" variant="ghost" aria-label="İptal" onClick={() => cancel(p.id)}><Trash2 /></Button></>}</TableCell>
+                <Button size="sm" disabled={Boolean(p.production_orders && p.production_orders.state !== "ready")} onClick={() => receive(p.id)}><PackageCheck />Mal kabul</Button>
+                {!p.production_orders && <Button size="icon" variant="ghost" aria-label="İptal" onClick={() => cancel(p.id)}><Trash2 /></Button>}</>}</TableCell>
             </TableRow>))}
         </TableBody></Table></div>
 

@@ -64,6 +64,20 @@
       "when": 1795263018532,
       "tag": "0008_harden_roles_balances",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1795265764576,
+      "tag": "0009_production_customer_workflow",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795265871060,
+      "tag": "0010_production_workflow_guards",
+      "breakpoints": true
     }
   ]
 }
