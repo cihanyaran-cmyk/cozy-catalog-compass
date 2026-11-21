@@ -903,6 +903,89 @@ export type Database = {
           },
         ]
       }
+      service_records: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          customer_id: string
+          description: string
+          id: string
+          kind: string
+          processed_at: string | null
+          product_id: string | null
+          quantity: number
+          refund_amount: number
+          resolution: string | null
+          sale_id: string | null
+          status: string
+          warehouse_id: string | null
+          warranty_until: string | null
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          customer_id: string
+          description: string
+          id?: string
+          kind?: string
+          processed_at?: string | null
+          product_id?: string | null
+          quantity?: number
+          refund_amount?: number
+          resolution?: string | null
+          sale_id?: string | null
+          status?: string
+          warehouse_id?: string | null
+          warranty_until?: string | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          customer_id?: string
+          description?: string
+          id?: string
+          kind?: string
+          processed_at?: string | null
+          product_id?: string | null
+          quantity?: number
+          refund_amount?: number
+          resolution?: string | null
+          sale_id?: string | null
+          status?: string
+          warehouse_id?: string | null
+          warranty_until?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "service_records_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "service_records_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "service_records_sale_id_fkey"
+            columns: ["sale_id"]
+            isOneToOne: false
+            referencedRelation: "sales"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "service_records_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "warehouses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       stock: {
         Row: {
           product_id: string
@@ -1224,6 +1307,7 @@ export type Database = {
         Returns: boolean
       }
       is_staff: { Args: { _user_id: string }; Returns: boolean }
+      process_return: { Args: { _id: string }; Returns: undefined }
       recalc_sale: { Args: { _id: string }; Returns: undefined }
       receive_purchase: {
         Args: { _id: string; _invoice: string }

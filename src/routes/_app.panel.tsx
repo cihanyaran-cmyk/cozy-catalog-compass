@@ -6,6 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { PageHeader } from "@/components/app/PageHeader";
 import { formatTL, formatDateTime } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
+import { RevenueChart } from "@/components/app/RevenueChart";
 
 export const Route = createFileRoute("/_app/panel")({
   head: () => ({ meta: [
@@ -46,7 +47,7 @@ function Panel() {
   ];
   return (
     <div>
-      <PageHeader title="Ana Panel" description="Satış, stok ve kasa göstergeleri sonraki aşamalarda burada yer alacak." />
+      <PageHeader title="Ana Panel" description="Mağazanızın güncel durumu. Ayrıntılı kâr ve personel raporları için Raporlar sayfasına bakın." />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {cards.map((c) => (
           <div key={c.label} className="rounded-lg border bg-card p-5">
@@ -55,6 +56,7 @@ function Panel() {
           </div>
         ))}
       </div>
+      <RevenueChart />
       <div className="mt-8 rounded-lg border bg-card">
         <div className="flex items-center justify-between border-b p-4">
           <h2 className="font-display text-lg font-semibold">Son eklenen müşteriler</h2>

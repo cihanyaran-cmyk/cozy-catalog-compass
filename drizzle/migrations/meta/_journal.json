@@ -43,6 +43,13 @@
       "when": 1795260486678,
       "tag": "0005_finance_purchasing",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795261226253,
+      "tag": "0006_service_returns",
+      "breakpoints": true
     }
   ]
 }

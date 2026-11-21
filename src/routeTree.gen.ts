@@ -17,7 +17,9 @@ import { Route as AppKasaRouteImport } from './routes/_app.kasa'
 import { Route as AppMusterilerRouteImport } from './routes/_app.musteriler'
 import { Route as AppPanelRouteImport } from './routes/_app.panel'
 import { Route as AppPersonelRouteImport } from './routes/_app.personel'
+import { Route as AppRaporlarRouteImport } from './routes/_app.raporlar'
 import { Route as AppSayimRouteImport } from './routes/_app.sayim'
+import { Route as AppServisRouteImport } from './routes/_app.servis'
 import { Route as AppSiparislerRouteImport } from './routes/_app.siparisler'
 import { Route as AppStokRouteImport } from './routes/_app.stok'
 import { Route as AppSubelerRouteImport } from './routes/_app.subeler'
@@ -67,9 +69,19 @@ const AppPersonelRoute = AppPersonelRouteImport.update({
   path: '/personel',
   getParentRoute: () => AppRoute,
 } as any)
+const AppRaporlarRoute = AppRaporlarRouteImport.update({
+  id: '/raporlar',
+  path: '/raporlar',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppSayimRoute = AppSayimRouteImport.update({
   id: '/sayim',
   path: '/sayim',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppServisRoute = AppServisRouteImport.update({
+  id: '/servis',
+  path: '/servis',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSiparislerRoute = AppSiparislerRouteImport.update({
@@ -126,7 +138,9 @@ export interface FileRoutesByFullPath {
   '/musteriler': typeof AppMusterilerRoute
   '/panel': typeof AppPanelRoute
   '/personel': typeof AppPersonelRoute
+  '/raporlar': typeof AppRaporlarRoute
   '/sayim': typeof AppSayimRoute
+  '/servis': typeof AppServisRoute
   '/siparisler': typeof AppSiparislerRoute
   '/stok': typeof AppStokRoute
   '/subeler': typeof AppSubelerRoute
@@ -145,7 +159,9 @@ export interface FileRoutesByTo {
   '/musteriler': typeof AppMusterilerRoute
   '/panel': typeof AppPanelRoute
   '/personel': typeof AppPersonelRoute
+  '/raporlar': typeof AppRaporlarRoute
   '/sayim': typeof AppSayimRoute
+  '/servis': typeof AppServisRoute
   '/siparisler': typeof AppSiparislerRoute
   '/stok': typeof AppStokRoute
   '/subeler': typeof AppSubelerRoute
@@ -166,7 +182,9 @@ export interface FileRoutesById {
   '/_app/musteriler': typeof AppMusterilerRoute
   '/_app/panel': typeof AppPanelRoute
   '/_app/personel': typeof AppPersonelRoute
+  '/_app/raporlar': typeof AppRaporlarRoute
   '/_app/sayim': typeof AppSayimRoute
+  '/_app/servis': typeof AppServisRoute
   '/_app/siparisler': typeof AppSiparislerRoute
   '/_app/stok': typeof AppStokRoute
   '/_app/subeler': typeof AppSubelerRoute
@@ -187,7 +205,9 @@ export interface FileRouteTypes {
     | '/musteriler'
     | '/panel'
     | '/personel'
+    | '/raporlar'
     | '/sayim'
+    | '/servis'
     | '/siparisler'
     | '/stok'
     | '/subeler'
@@ -206,7 +226,9 @@ export interface FileRouteTypes {
     | '/musteriler'
     | '/panel'
     | '/personel'
+    | '/raporlar'
     | '/sayim'
+    | '/servis'
     | '/siparisler'
     | '/stok'
     | '/subeler'
@@ -226,7 +248,9 @@ export interface FileRouteTypes {
     | '/_app/musteriler'
     | '/_app/panel'
     | '/_app/personel'
+    | '/_app/raporlar'
     | '/_app/sayim'
+    | '/_app/servis'
     | '/_app/siparisler'
     | '/_app/stok'
     | '/_app/subeler'
@@ -302,11 +326,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppPersonelRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/raporlar': {
+      id: '/_app/raporlar'
+      path: '/raporlar'
+      fullPath: '/raporlar'
+      preLoaderRoute: typeof AppRaporlarRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/sayim': {
       id: '/_app/sayim'
       path: '/sayim'
       fullPath: '/sayim'
       preLoaderRoute: typeof AppSayimRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/servis': {
+      id: '/_app/servis'
+      path: '/servis'
+      fullPath: '/servis'
+      preLoaderRoute: typeof AppServisRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/siparisler': {
@@ -381,7 +419,9 @@ interface AppRouteChildren {
   AppMusterilerRoute: typeof AppMusterilerRoute
   AppPanelRoute: typeof AppPanelRoute
   AppPersonelRoute: typeof AppPersonelRoute
+  AppRaporlarRoute: typeof AppRaporlarRoute
   AppSayimRoute: typeof AppSayimRoute
+  AppServisRoute: typeof AppServisRoute
   AppSiparislerRoute: typeof AppSiparislerRoute
   AppStokRoute: typeof AppStokRoute
   AppSubelerRoute: typeof AppSubelerRoute
@@ -399,7 +439,9 @@ const AppRouteChildren: AppRouteChildren = {
   AppMusterilerRoute: AppMusterilerRoute,
   AppPanelRoute: AppPanelRoute,
   AppPersonelRoute: AppPersonelRoute,
+  AppRaporlarRoute: AppRaporlarRoute,
   AppSayimRoute: AppSayimRoute,
+  AppServisRoute: AppServisRoute,
   AppSiparislerRoute: AppSiparislerRoute,
   AppStokRoute: AppStokRoute,
   AppSubelerRoute: AppSubelerRoute,

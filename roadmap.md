@@ -32,7 +32,7 @@ Proje çok büyük olduğu için tek seferde değil, birbirine bağlı çalışa
 - Kasa, banka, gider, taksit ve vade hatırlatmaları
 - Alış siparişi, mal kabul, alış faturası, tedarikçi borcu
 
-## Aşama 6 — Dashboard, raporlar, servis
+## Aşama 6 — Dashboard, raporlar, servis ✅
 - Grafikli ana ekran (ciro, kâr, stok değeri, alacak/borç, en çok satanlar, en iyi personel)
 - Excel/PDF dışa aktarma, A4 ve termal çıktı
 - İade/değişim, garanti ve servis kayıtları
