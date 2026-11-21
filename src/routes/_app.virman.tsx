@@ -33,7 +33,7 @@ function Transfers() {
   ] satisfies Endpoint[];
  } });
  const history = useQuery({ queryKey: ["finance-transfers"], queryFn: async () => {
-  const { data, error } = await supabase.from("finance_transfers").select("*").order("created_at", { ascending: false }).limit(200); if (error) throw error; return data;
+   const { data, error } = await supabase.from("finance_transfers").select("*").is("cancelled_at", null).order("created_at", { ascending: false }).limit(200); if (error) throw error; return data;
  } });
  const names = new Map(accounts.data?.map(a => [a.key, a.name]));
  const label = (kind: string, id: string) => names.get(`${kind}:${id}`) ?? "Hesap";

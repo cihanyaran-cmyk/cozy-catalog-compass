@@ -113,6 +113,20 @@
       "when": 1795302170499,
       "tag": "0015_manual_purchase_approval_choice",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1795304138426,
+      "tag": "0016_finance_sections_movement_revision",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1795304363179,
+      "tag": "0017_link_expense_supplier_names",
+      "breakpoints": true
     }
   ]
 }

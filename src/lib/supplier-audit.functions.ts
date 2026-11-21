@@ -16,7 +16,7 @@ export const explainSupplierBalance = createServerFn({ method: "POST" })
     const [sup, pos, pays, adj] = await Promise.all([
       sb.from("suppliers").select("name,balance").eq("id", data.supplierId).single(),
       sb.from("purchase_orders").select("doc_no,status,total,created_at").eq("supplier_id", data.supplierId).limit(200),
-      sb.from("supplier_payments").select("amount,note,created_at").eq("supplier_id", data.supplierId).limit(200),
+      sb.from("supplier_payments").select("amount,note,created_at").is("cancelled_at", null).eq("supplier_id", data.supplierId).limit(200),
       sb.from("supplier_balance_adjustments").select("direction,amount,description,created_at").eq("supplier_id", data.supplierId).limit(200),
     ]);
     if (sup.error) throw new Error("Tedarikçi bulunamadı.");

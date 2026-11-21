@@ -5,6 +5,7 @@ describe("virman", () => {
  it("pozitif iki ondalıklı tutar gerekir", () => { expect(validateTransfer("cash:a","supplier:b",-10,"Virman")).not.toBeNull(); expect(validateTransfer("cash:a","supplier:b",10.001,"Virman")).not.toBeNull(); expect(validateTransfer("cash:a","supplier:b",150.25,"Virman")).toBeNull(); });
 });
 describe("gelir gider", () => {
+ it("silinen giriş çıkışlar gelir gider toplamına katılmaz", () => { expect(cashFlowSummary([{direction:"in",amount:100,ref_type:null,cancelled_at:"2026-11-21"},{direction:"out",amount:50,ref_type:null}])).toEqual({income:0,expense:50,net:-50}); });
  it("kasa banka arası virman gelir gideri şişirmez", () => { expect(cashFlowSummary([{direction:"in",amount:1000,ref_type:"payment"},{direction:"out",amount:250,ref_type:null},{direction:"out",amount:500,ref_type:"virman_internal"},{direction:"in",amount:500,ref_type:"virman_internal"}])).toEqual({income:1000,expense:250,net:750}); });
 });
 describe("tedarikçi sipariş filtreleri", () => {

@@ -11,10 +11,10 @@ export function supplierOrderGroup(status: string, productionState?: string) {
  if (["accepted", "ready", "received"].includes(productionState ?? "") || status === "received") return "approved";
  return "pending";
 }
-export function cashFlowSummary(rows: { direction: string; amount: number; ref_type: string | null }[]) {
+export function cashFlowSummary(rows: { direction: string; amount: number; ref_type: string | null; cancelled_at?: string | null }[]) {
  let income = 0, expense = 0;
  for (const row of rows) {
-  if (row.ref_type === "virman_internal") continue;
+  if (row.ref_type === "virman_internal" || row.cancelled_at) continue;
   if (row.direction === "in") income += Number(row.amount);
   else expense += Number(row.amount);
  }

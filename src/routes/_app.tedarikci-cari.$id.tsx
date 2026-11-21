@@ -39,7 +39,7 @@ function SupplierLedger() {
     const { data, error } = await supabase.from("purchase_orders").select("*,production_orders(id,state,sale_id,accepted_at),purchase_items(quantity,unit_cost,products(name))").eq("supplier_id", id).order("created_at", { ascending: false }); if (error) throw error; return data ?? [];
   } });
   const payments = useQuery({ queryKey: ["supplier-payments", id], queryFn: async () => {
-    const { data, error } = await supabase.from("supplier_payments").select("*").eq("supplier_id", id).order("created_at", { ascending: false }); if (error) throw error; return data ?? [];
+    const { data, error } = await supabase.from("supplier_payments").select("*").is("cancelled_at", null).eq("supplier_id", id).order("created_at", { ascending: false }); if (error) throw error; return data ?? [];
   } });
   const visible = (purchases.data ?? []).filter(p => filter === "archived" ? Boolean(p.archived_at) : !p.archived_at && supplierOrderMatches(filter, p.status, p.production_orders?.state ?? (p.supplier_approved_at ? "accepted" : "requested")));
   const pending = (purchases.data ?? []).filter((p) => ["accepted", "ready"].includes(p.production_orders?.state ?? ""));

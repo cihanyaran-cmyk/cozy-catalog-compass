@@ -35,7 +35,7 @@ function SaleDetail() {
     if (error) throw error; return data;
   } });
   const items = useQuery({ queryKey: ["sale-items", id], queryFn: async () => (await supabase.from("sale_items").select("*, products(code,name)").eq("sale_id", id)).data ?? [] });
-  const pays = useQuery({ queryKey: ["sale-pays", id], queryFn: async () => (await supabase.from("payments").select("*").eq("sale_id", id).order("created_at")).data ?? [] });
+  const pays = useQuery({ queryKey: ["sale-pays", id], queryFn: async () => (await supabase.from("payments").select("*").is("cancelled_at", null).eq("sale_id", id).order("created_at")).data ?? [] });
   const s = sale.data;
   if (!s) return <p className="text-muted-foreground">{sale.isError ? "Belge bulunamadı." : "Yükleniyor…"}</p>;
   const rem = Number(s.total) - Number(s.paid);

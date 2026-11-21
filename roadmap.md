@@ -58,3 +58,8 @@ Proje çok büyük olduğu için tek seferde değil, birbirine bağlı çalışa
 - [x] Aktif / pasif müşteri ve tedarikçi
 - [x] Tedarikçi sipariş onay filtreleri
 - [x] Tarih aralıklı gelir / gider raporu
+
+## Kasa ve finans ayrımı
+- [x] Banka, kasa, çek/senet ve giriş/çıkış başlıkları
+- [x] Hareket düzenleme ve silmede bakiye tutarlılığı
+- [x] Giderlerde tedarikçi ve yeni gider başlıkları

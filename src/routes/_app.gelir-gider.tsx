@@ -25,7 +25,7 @@ function CashFlow() {
   const next = new Date(`${to}T00:00:00Z`); next.setUTCDate(next.getUTCDate()+1); const end = `${next.toISOString().slice(0,10)}T00:00:00+03:00`;
   const result: (Tables<"cash_movements"> & { cash_accounts: { name: string } | null })[] = [];
   for (let offset = 0; ; offset += 1000) {
-   const { data, error } = await supabase.from("cash_movements").select("*,cash_accounts(name)").gte("created_at", `${from}T00:00:00+03:00`).lt("created_at", end).order("created_at", { ascending: false }).order("id").range(offset,offset+999);
+   const { data, error } = await supabase.from("cash_movements").select("*,cash_accounts(name)").is("cancelled_at", null).gte("created_at", `${from}T00:00:00+03:00`).lt("created_at", end).order("created_at", { ascending: false }).order("id").range(offset,offset+999);
    if (error) throw error; result.push(...(data ?? [])); if (!data || data.length < 1000) break;
   }
   return result.filter(r => r.ref_type !== "virman_internal");

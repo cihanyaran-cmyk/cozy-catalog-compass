@@ -99,38 +99,50 @@ export type Database = {
         Row: {
           account_id: string
           amount: number
+          cancelled_at: string | null
           category: string
           created_at: string
           created_by: string | null
           description: string | null
           direction: string
+          document_no: string | null
+          due_date: string | null
           id: string
           ref_id: string | null
           ref_type: string | null
+          supplier_id: string | null
         }
         Insert: {
           account_id: string
           amount: number
+          cancelled_at?: string | null
           category?: string
           created_at?: string
           created_by?: string | null
           description?: string | null
           direction: string
+          document_no?: string | null
+          due_date?: string | null
           id?: string
           ref_id?: string | null
           ref_type?: string | null
+          supplier_id?: string | null
         }
         Update: {
           account_id?: string
           amount?: number
+          cancelled_at?: string | null
           category?: string
           created_at?: string
           created_by?: string | null
           description?: string | null
           direction?: string
+          document_no?: string | null
+          due_date?: string | null
           id?: string
           ref_id?: string | null
           ref_type?: string | null
+          supplier_id?: string | null
         }
         Relationships: [
           {
@@ -138,6 +150,13 @@ export type Database = {
             columns: ["account_id"]
             isOneToOne: false
             referencedRelation: "cash_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cash_movements_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "suppliers"
             referencedColumns: ["id"]
           },
         ]
@@ -376,9 +395,28 @@ export type Database = {
           },
         ]
       }
+      expense_categories: {
+        Row: {
+          created_at: string
+          id: string
+          name: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          name: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          name?: string
+        }
+        Relationships: []
+      }
       finance_transfers: {
         Row: {
           amount: number
+          cancelled_at: string | null
           created_at: string
           created_by: string
           description: string
@@ -390,6 +428,7 @@ export type Database = {
         }
         Insert: {
           amount: number
+          cancelled_at?: string | null
           created_at?: string
           created_by?: string
           description: string
@@ -401,6 +440,7 @@ export type Database = {
         }
         Update: {
           amount?: number
+          cancelled_at?: string | null
           created_at?: string
           created_by?: string
           description?: string
@@ -511,6 +551,7 @@ export type Database = {
         Row: {
           account_id: string | null
           amount: number
+          cancelled_at: string | null
           created_at: string
           created_by: string | null
           customer_id: string
@@ -522,6 +563,7 @@ export type Database = {
         Insert: {
           account_id?: string | null
           amount: number
+          cancelled_at?: string | null
           created_at?: string
           created_by?: string | null
           customer_id: string
@@ -533,6 +575,7 @@ export type Database = {
         Update: {
           account_id?: string | null
           amount?: number
+          cancelled_at?: string | null
           created_at?: string
           created_by?: string | null
           customer_id?: string
@@ -1441,6 +1484,7 @@ export type Database = {
         Row: {
           account_id: string
           amount: number
+          cancelled_at: string | null
           created_at: string
           created_by: string | null
           id: string
@@ -1450,6 +1494,7 @@ export type Database = {
         Insert: {
           account_id: string
           amount: number
+          cancelled_at?: string | null
           created_at?: string
           created_by?: string | null
           id?: string
@@ -1459,6 +1504,7 @@ export type Database = {
         Update: {
           account_id?: string
           amount?: number
+          cancelled_at?: string | null
           created_at?: string
           created_by?: string | null
           id?: string
@@ -1712,6 +1758,21 @@ export type Database = {
       recalc_sale: { Args: { _id: string }; Returns: undefined }
       receive_purchase: {
         Args: { _id: string; _invoice: string }
+        Returns: undefined
+      }
+      revise_cash_movement: {
+        Args: {
+          _account: string
+          _amount: number
+          _cancel?: boolean
+          _category: string
+          _description: string
+          _direction: string
+          _document?: string
+          _due?: string
+          _id: string
+          _supplier?: string
+        }
         Returns: undefined
       }
       set_approval_requirement: {

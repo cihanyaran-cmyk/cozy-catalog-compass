@@ -1,0 +1,128 @@
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Landmark, Wallet, FileText, ArrowDownLeft, ArrowUpRight, Plus, Pencil, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import type { Tables } from "@/integrations/supabase/types";
+import { useAuth } from "@/lib/auth";
+import { CASH_ACCOUNT_LABELS, expenseCategoryNames, movementMatches, validCashAmount } from "@/lib/cash-workspace";
+import { formatTL, formatDate, formatDateTime } from "@/lib/format";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+
+type Movement = Tables<"cash_movements">;
+const emptyForm = { account_id: "", direction: "out", category: "Diğer", amount: "", description: "", supplier_id: "none", due_date: "", document_no: "" };
+const sections = [{ key: "bank", label: "Banka", icon: Landmark }, { key: "cash", label: "Kasa", icon: Wallet }, { key: "instruments", label: "Çek / Senet", icon: FileText }, { key: "in", label: "Girenler", icon: ArrowDownLeft }, { key: "out", label: "Çıkanlar", icon: ArrowUpRight }];
+
+export function CashWorkspace() {
+  const qc = useQueryClient();
+  const canWrite = useAuth().hasRole("accounting");
+  const [section, setSection] = useState("bank");
+  const [accountFilter, setAccountFilter] = useState("all");
+  const [form, setForm] = useState(emptyForm);
+  const [accountForm, setAccountForm] = useState({ name: "", kind: "cash" });
+  const [categoryName, setCategoryName] = useState("");
+  const [editing, setEditing] = useState<Movement | null>(null);
+  const [deleting, setDeleting] = useState<Movement | null>(null);
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [page, setPage] = useState(0);
+  const accounts = useQuery({ queryKey: ["cash_accounts"], queryFn: async () => {
+    const { data, error } = await supabase.from("cash_accounts").select("*").order("name");
+    if (error) throw error; return data ?? [];
+  } });
+  const suppliers = useQuery({ queryKey: ["finance-suppliers"], queryFn: async () => {
+    const { data, error } = await supabase.from("suppliers").select("id,name,active").order("name");
+    if (error) throw error; return data ?? [];
+  } });
+  const categories = useQuery({ queryKey: ["expense-categories"], queryFn: async () => {
+    const { data, error } = await supabase.from("expense_categories").select("name").order("name");
+    if (error) throw error; return data ?? [];
+  } });
+  const moves = useQuery({ queryKey: ["cash_movements", "workspace"], queryFn: async () => {
+    const result: Movement[] = [];
+    for (let offset = 0; ; offset += 1000) {
+      const { data, error } = await supabase.from("cash_movements").select("*").is("cancelled_at", null).order("created_at", { ascending: false }).order("id").range(offset, offset + 999);
+      if (error) throw error; result.push(...(data ?? [])); if (!data || data.length < 1000) break;
+    }
+    return result;
+  } });
+  const accountMap = new Map(accounts.data?.map(a => [a.id, a]));
+  const supplierMap = new Map(suppliers.data?.map(s => [s.id, s.name]));
+  const selectedAccounts = (accounts.data ?? []).filter(a => section === "in" || section === "out" || movementMatches(section, a.kind, "in"));
+  const rows = (moves.data ?? []).filter(m => movementMatches(section, accountMap.get(m.account_id)?.kind ?? "", m.direction) && (accountFilter === "all" || m.account_id === accountFilter));
+  const visible = rows.slice(page * 50, (page + 1) * 50);
+  const catNames = expenseCategoryNames([...(categories.data ?? []).map(c => c.name), ...(editing ? [editing.category] : [])]);
+  const linked = Boolean(editing?.ref_type);
+  const isInstrument = ["check", "note"].includes(accountMap.get(form.account_id)?.kind ?? "");
+  const error = accounts.isError || moves.isError || suppliers.isError || categories.isError;
+
+  function startNew() {
+    setEditing(null);
+    setForm({ ...emptyForm, account_id: selectedAccounts.find(a => a.active)?.id ?? "", direction: section === "in" ? "in" : "out" });
+    setOpen(true);
+  }
+  function startEdit(m: Movement) {
+    setEditing(m); setForm({ account_id: m.account_id, direction: m.direction, category: m.category, amount: String(m.amount), description: m.description ?? "", supplier_id: m.supplier_id ?? "none", due_date: m.due_date ?? "", document_no: m.document_no ?? "" }); setOpen(true);
+  }
+  async function revise(m: Movement, cancel: boolean) {
+    const supplier = cancel ? m.supplier_id : form.supplier_id === "none" ? null : form.supplier_id;
+    const due = cancel ? m.due_date : form.due_date;
+    const document = cancel ? m.document_no : form.document_no;
+    return supabase.rpc("revise_cash_movement", { _id: m.id, _account: cancel ? m.account_id : form.account_id, _direction: cancel ? m.direction : form.direction, _amount: cancel ? Number(m.amount) : Number(form.amount), _category: cancel ? m.category : form.category, _description: cancel ? m.description ?? "" : form.description, ...(supplier ? { _supplier: supplier } : {}), ...(due ? { _due: due } : {}), ...(document ? { _document: document } : {}), _cancel: cancel });
+  }
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (!form.account_id || !validCashAmount(Number(form.amount))) { toast.error("Hesap ve geçerli tutar girin."); return; }
+    if (isInstrument && (!form.due_date || !form.document_no.trim())) { toast.error("Çek/senet için belge numarası ve vade girin."); return; }
+    setBusy(true);
+    try {
+      const result = editing ? await revise(editing, false) : await supabase.from("cash_movements").insert({ account_id: form.account_id, direction: form.direction, category: form.category, amount: Number(form.amount), description: form.description || null, supplier_id: form.direction === "out" && form.supplier_id !== "none" ? form.supplier_id : null, due_date: form.due_date || null, document_no: form.document_no || null });
+      if (result.error) throw result.error;
+      toast.success(editing ? "Hareket güncellendi" : "Hareket kaydedildi"); setOpen(false); await qc.invalidateQueries();
+    } catch (e) { toast.error(e instanceof Error ? e.message : "İşlem kaydedilemedi."); } finally { setBusy(false); }
+  }
+  async function remove() {
+    if (!deleting) return; setBusy(true);
+    try { const { error } = await revise(deleting, true); if (error) throw error; toast.success("Hareket silindi; bakiyeler güncellendi"); setDeleting(null); await qc.invalidateQueries(); }
+    catch (e) { toast.error(e instanceof Error ? e.message : "Hareket silinemedi."); } finally { setBusy(false); }
+  }
+  async function addAccount(e: React.FormEvent) {
+    e.preventDefault(); setBusy(true);
+    const { error } = await supabase.from("cash_accounts").insert({ name: accountForm.name.trim(), kind: accountForm.kind });
+    setBusy(false); if (error) { toast.error(error.message); return; }
+    setAccountForm({ name: "", kind: accountForm.kind }); toast.success("Hesap eklendi"); await qc.invalidateQueries({ queryKey: ["cash_accounts"] });
+  }
+  async function addCategory(e: React.FormEvent) {
+    e.preventDefault(); const name = categoryName.trim(); if (!name) return;
+    setBusy(true); const { error } = await supabase.from("expense_categories").insert({ name }); setBusy(false);
+    if (error) { toast.error(error.code === "23505" ? "Bu gider başlığı zaten var." : error.message); return; }
+    setCategoryName(""); toast.success("Gider başlığı eklendi"); await qc.invalidateQueries({ queryKey: ["expense-categories"] });
+  }
+  return <section className="space-y-5">
+    <Tabs value={section} onValueChange={v => { setSection(v); setAccountFilter("all"); setPage(0); }}>
+      <TabsList className="h-auto w-full flex-wrap justify-start gap-1">{sections.map(s => <TabsTrigger key={s.key} value={s.key} className="gap-2 py-2"><s.icon className="h-4 w-4" />{s.label}</TabsTrigger>)}</TabsList>
+    </Tabs>
+    {error && <p role="alert" className="text-destructive">Finans bilgileri yüklenemedi.</p>}
+    {(section === "bank" || section === "cash" || section === "instruments") && <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{selectedAccounts.map(a => <div key={a.id} className="rounded-lg border bg-card p-4"><div className="text-sm text-muted-foreground">{CASH_ACCOUNT_LABELS[a.kind]} · {a.name}{!a.active && " · Pasif"}</div><p className="mt-1 font-display text-2xl font-semibold">{formatTL(a.balance)}</p></div>)}{!selectedAccounts.length && !accounts.isPending && <p className="text-sm text-muted-foreground">Bu başlıkta hesap yok.</p>}</div>}
+    <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="font-display text-xl font-semibold">{sections.find(s => s.key === section)?.label} hareketleri</h2><div className="flex flex-wrap gap-2"><Select value={accountFilter} onValueChange={v => { setAccountFilter(v); setPage(0); }}><SelectTrigger className="w-48" aria-label="Hesap filtresi"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Tüm hesaplar</SelectItem>{selectedAccounts.map(a => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}</SelectContent></Select>{canWrite && <Button onClick={startNew} disabled={accounts.isPending || error}><Plus />Hareket ekle</Button>}</div></div>
+    <Table><TableHeader><TableRow><TableHead>Tarih</TableHead><TableHead>Hesap</TableHead><TableHead>Tür / Başlık</TableHead><TableHead>Tedarikçi</TableHead><TableHead>Açıklama / Vade</TableHead><TableHead className="text-right">Tutar</TableHead>{canWrite && <TableHead className="text-right">İşlemler</TableHead>}</TableRow></TableHeader><TableBody>{visible.map(m => <TableRow key={m.id}><TableCell className="whitespace-nowrap">{formatDateTime(m.created_at)}</TableCell><TableCell>{accountMap.get(m.account_id)?.name}</TableCell><TableCell>{m.direction === "in" ? "Giriş" : "Çıkış"}<div className="text-xs text-muted-foreground">{m.category}</div></TableCell><TableCell>{m.supplier_id ? supplierMap.get(m.supplier_id) : "—"}</TableCell><TableCell className="max-w-60 whitespace-normal break-words">{m.description || "—"}{m.document_no && <div className="text-xs text-muted-foreground">{m.document_no}</div>}{m.due_date && <div className="text-xs text-muted-foreground">Vade: {formatDate(m.due_date)}</div>}</TableCell><TableCell className={`whitespace-nowrap text-right font-medium ${m.direction === "in" ? "text-primary" : "text-destructive"}`}>{m.direction === "in" ? "+" : "−"}{formatTL(m.amount)}</TableCell>{canWrite && <TableCell><div className="flex justify-end gap-1"><Button variant="ghost" size="icon" aria-label="Hareketi düzenle" title="Hareketi düzenle" onClick={() => startEdit(m)}><Pencil /></Button><Button variant="ghost" size="icon" className="text-destructive" aria-label="Hareketi sil" title="Hareketi sil" onClick={() => setDeleting(m)}><Trash2 /></Button></div></TableCell>}</TableRow>)}{!visible.length && <TableRow><TableCell colSpan={canWrite ? 7 : 6} className="py-8 text-center text-muted-foreground">{moves.isPending || accounts.isPending ? "Yükleniyor…" : "Bu başlıkta hareket yok."}</TableCell></TableRow>}</TableBody></Table>
+    {rows.length > 50 && <div className="flex items-center justify-end gap-3"><Button variant="outline" disabled={page === 0} onClick={() => setPage(p => p - 1)}>Önceki</Button><span className="text-sm">{page + 1} / {Math.ceil(rows.length / 50)}</span><Button variant="outline" disabled={(page + 1) * 50 >= rows.length} onClick={() => setPage(p => p + 1)}>Sonraki</Button></div>}
+    {canWrite && <div className="grid gap-6 border-t pt-5 lg:grid-cols-2"><form onSubmit={addAccount} className="space-y-3"><h2 className="font-semibold">Yeni hesap</h2><Input aria-label="Hesap adı" required maxLength={120} placeholder="Hesap adı" value={accountForm.name} onChange={e => setAccountForm({ ...accountForm, name: e.target.value })} /><Select value={accountForm.kind} onValueChange={kind => setAccountForm({ ...accountForm, kind })}><SelectTrigger aria-label="Hesap türü"><SelectValue /></SelectTrigger><SelectContent>{Object.entries(CASH_ACCOUNT_LABELS).map(([key, name]) => <SelectItem key={key} value={key}>{name}</SelectItem>)}</SelectContent></Select><Button type="submit" variant="outline" disabled={busy}><Plus />Hesap ekle</Button></form><form onSubmit={addCategory} className="space-y-3"><h2 className="font-semibold">Gider başlıkları</h2><p className="text-sm text-muted-foreground">{catNames.join(" · ")}</p><Input aria-label="Yeni gider başlığı" required maxLength={80} placeholder="Yeni gider başlığı" value={categoryName} onChange={e => setCategoryName(e.target.value)} /><Button type="submit" variant="outline" disabled={busy}><Plus />Başlık ekle</Button></form></div>}
+    <Dialog open={open} onOpenChange={value => { if (!busy) setOpen(value); }}><DialogContent className="max-h-[90dvh] overflow-y-auto"><DialogHeader><DialogTitle>{editing ? "Hareketi düzenle" : "Yeni giriş / çıkış"}</DialogTitle><DialogDescription>{linked ? "Bağlı tahsilat, ödeme veya virman tutarı da güncellenir." : "Kasa, banka veya çek/senet kaydı"}</DialogDescription></DialogHeader><form onSubmit={save} className="grid gap-4 sm:grid-cols-2">
+      <div className="space-y-2"><Label>Hesap</Label><Select value={form.account_id} disabled={linked} onValueChange={account_id => setForm({ ...form, account_id })}><SelectTrigger className="w-full" aria-label="Hareket hesabı"><SelectValue placeholder="Hesap seçin" /></SelectTrigger><SelectContent>{accounts.data?.filter(a => a.active || a.id === form.account_id).map(a => <SelectItem key={a.id} value={a.id}>{CASH_ACCOUNT_LABELS[a.kind]} · {a.name}</SelectItem>)}</SelectContent></Select></div>
+      <div className="space-y-2"><Label>Hareket türü</Label><Select value={form.direction} disabled={linked} onValueChange={direction => setForm({ ...form, direction, supplier_id: direction === "in" ? "none" : form.supplier_id })}><SelectTrigger aria-label="Hareket yönü"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="in">Giriş</SelectItem><SelectItem value="out">Çıkış / Gider</SelectItem></SelectContent></Select></div>
+      <div className="space-y-2"><Label htmlFor="cash-amount">Tutar ₺</Label><Input id="cash-amount" type="number" min="0.01" step="0.01" required value={form.amount} onChange={e => setForm({ ...form, amount: e.target.value })} /></div>
+      <div className="space-y-2"><Label>Başlık</Label><Select value={form.category} onValueChange={category => setForm({ ...form, category })}><SelectTrigger aria-label="Gider başlığı"><SelectValue /></SelectTrigger><SelectContent>{catNames.map(name => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent></Select></div>
+      {form.direction === "out" && <div className="space-y-2 sm:col-span-2"><Label>Tedarikçi</Label><Select value={form.supplier_id} disabled={linked} onValueChange={supplier_id => setForm({ ...form, supplier_id })}><SelectTrigger aria-label="Gider tedarikçisi"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">Tedarikçi seçilmedi</SelectItem>{suppliers.data?.filter(s => s.active || s.id === form.supplier_id).map(s => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}</SelectContent></Select></div>}
+      {isInstrument && <><div className="space-y-2"><Label htmlFor="cash-document">Belge numarası</Label><Input id="cash-document" required maxLength={100} value={form.document_no} onChange={e => setForm({ ...form, document_no: e.target.value })} /></div><div className="space-y-2"><Label htmlFor="cash-due">Vade</Label><Input id="cash-due" type="date" required value={form.due_date} onChange={e => setForm({ ...form, due_date: e.target.value })} /></div></>}
+      <div className="space-y-2 sm:col-span-2"><Label htmlFor="cash-description">Açıklama</Label><Input id="cash-description" maxLength={500} minLength={editing?.ref_type?.startsWith("virman") ? 3 : undefined} required={editing?.ref_type?.startsWith("virman") ?? false} value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} /></div><Button type="submit" className="sm:col-span-2" disabled={busy}>{busy ? "Kaydediliyor…" : "Kaydet"}</Button>
+    </form></DialogContent></Dialog>
+    <Dialog open={Boolean(deleting)} onOpenChange={value => { if (!value && !busy) setDeleting(null); }}><DialogContent><DialogHeader><DialogTitle>Hareket silinsin mi?</DialogTitle><DialogDescription>{deleting ? formatTL(deleting.amount) : ""} tutarındaki hareket kaldırılacak ve bakiye etkisi geri alınacak. Bağlı tahsilat, ödeme veya virman da iptal edilir; işlem geçmişi korunur.</DialogDescription></DialogHeader><div className="flex justify-end gap-2"><Button variant="outline" disabled={busy} onClick={() => setDeleting(null)}>Vazgeç</Button><Button variant="destructive" disabled={busy} onClick={remove}><Trash2 />{busy ? "Siliniyor…" : "Sil"}</Button></div></DialogContent></Dialog>
+  </section>;
+}

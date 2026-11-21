@@ -1,0 +1,3 @@
+UPDATE public.cash_movements m SET supplier_id=p.supplier_id FROM public.supplier_payments p WHERE m.ref_type='supplier_payment' AND m.ref_id=p.id AND m.supplier_id IS NULL;
+CREATE FUNCTION public.link_cash_supplier() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$ BEGIN IF NEW.ref_type='supplier_payment' THEN SELECT supplier_id INTO NEW.supplier_id FROM public.supplier_payments WHERE id=NEW.ref_id; END IF; RETURN NEW; END $$;
+CREATE TRIGGER cash_supplier_link BEFORE INSERT ON public.cash_movements FOR EACH ROW EXECUTE FUNCTION public.link_cash_supplier();
