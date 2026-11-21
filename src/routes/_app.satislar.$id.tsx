@@ -36,14 +36,14 @@ function SaleDetail() {
 
   async function confirm(as: "order" | "sale") {
     const { error } = await supabase.rpc("confirm_sale", { _id: id, _as: as });
-    if (error) return toast.error(error.message);
+    if (error) { toast.error(error.message); return; }
     toast.success(as === "sale" ? "Satışa dönüştürüldü" : "Siparişe dönüştürüldü");
     qc.invalidateQueries();
   }
   async function remove() {
     if (!confirm_("Teklif silinsin mi?")) return;
     const { error } = await supabase.from("sales").delete().eq("id", id);
-    if (error) return toast.error(error.message);
+    if (error) { toast.error(error.message); return; }
     nav({ to: "/satislar" });
   }
 

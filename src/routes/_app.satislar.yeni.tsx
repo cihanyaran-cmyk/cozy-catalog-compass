@@ -61,9 +61,9 @@ function NewSale() {
   const upd = (i: number, patch: Partial<DraftItem>) => setItems(items.map((x, j) => (j === i ? { ...x, ...patch } : x)));
 
   async function save(as: "quote" | "order" | "sale") {
-    if (!customer) return toast.error("Müşteri seçin.");
-    if (!items.length) return toast.error("En az bir ürün ekleyin.");
-    if (as !== "quote" && paid > t.total + 0.001) return toast.error("Ödeme toplamı belge tutarını aşamaz.");
+    if (!customer) { toast.error("Müşteri seçin."); return; }
+    if (!items.length) { toast.error("En az bir ürün ekleyin."); return; }
+    if (as !== "quote" && paid > t.total + 0.001) { toast.error("Ödeme toplamı belge tutarını aşamaz."); return; }
     setBusy(true);
     try {
       const h = await supabase.from("sales").insert({ customer_id: customer, warehouse_id: wh || null, sale_kind: kind, doc_type: "quote",

@@ -16,11 +16,11 @@ export function PaymentForm({ customerId, saleId, suggested }: { customerId: str
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const a = Number(amount);
-    if (!(a > 0)) return toast.error("Tutar girin.");
+    if (!(a > 0)) { toast.error("Tutar girin."); return; }
     setBusy(true);
     const { error } = await supabase.from("payments").insert({ customer_id: customerId, sale_id: saleId ?? null, method, amount: a, note: note || null });
     setBusy(false);
-    if (error) return toast.error(error.message);
+    if (error) { toast.error(error.message); return; }
     toast.success("Tahsilat kaydedildi");
     setAmount(""); setNote("");
     qc.invalidateQueries();
