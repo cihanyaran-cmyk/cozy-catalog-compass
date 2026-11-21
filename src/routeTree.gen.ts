@@ -14,6 +14,7 @@ import { Route as AppRouteImport } from './routes/_app'
 import { Route as GirisRouteImport } from './routes/giris'
 import { Route as IslemRouteImport } from './routes/islem'
 import { Route as AppAlislarRouteImport } from './routes/_app.alislar'
+import { Route as AppBildirimlerRouteImport } from './routes/_app.bildirimler'
 import { Route as AppKasaRouteImport } from './routes/_app.kasa'
 import { Route as AppMusterilerRouteImport } from './routes/_app.musteriler'
 import { Route as AppPanelRouteImport } from './routes/_app.panel'
@@ -55,6 +56,11 @@ const IslemRoute = IslemRouteImport.update({
 const AppAlislarRoute = AppAlislarRouteImport.update({
   id: '/alislar',
   path: '/alislar',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppBildirimlerRoute = AppBildirimlerRouteImport.update({
+  id: '/bildirimler',
+  path: '/bildirimler',
   getParentRoute: () => AppRoute,
 } as any)
 const AppKasaRoute = AppKasaRouteImport.update({
@@ -153,6 +159,7 @@ export interface FileRoutesByFullPath {
   '/giris': typeof GirisRoute
   '/islem': typeof IslemRoute
   '/alislar': typeof AppAlislarRoute
+  '/bildirimler': typeof AppBildirimlerRoute
   '/kasa': typeof AppKasaRoute
   '/musteriler': typeof AppMusterilerRoute
   '/panel': typeof AppPanelRoute
@@ -177,6 +184,7 @@ export interface FileRoutesByTo {
   '/giris': typeof GirisRoute
   '/islem': typeof IslemRoute
   '/alislar': typeof AppAlislarRoute
+  '/bildirimler': typeof AppBildirimlerRoute
   '/kasa': typeof AppKasaRoute
   '/musteriler': typeof AppMusterilerRoute
   '/panel': typeof AppPanelRoute
@@ -203,6 +211,7 @@ export interface FileRoutesById {
   '/giris': typeof GirisRoute
   '/islem': typeof IslemRoute
   '/_app/alislar': typeof AppAlislarRoute
+  '/_app/bildirimler': typeof AppBildirimlerRoute
   '/_app/kasa': typeof AppKasaRoute
   '/_app/musteriler': typeof AppMusterilerRoute
   '/_app/panel': typeof AppPanelRoute
@@ -229,6 +238,7 @@ export interface FileRouteTypes {
     | '/giris'
     | '/islem'
     | '/alislar'
+    | '/bildirimler'
     | '/kasa'
     | '/musteriler'
     | '/panel'
@@ -253,6 +263,7 @@ export interface FileRouteTypes {
     | '/giris'
     | '/islem'
     | '/alislar'
+    | '/bildirimler'
     | '/kasa'
     | '/musteriler'
     | '/panel'
@@ -278,6 +289,7 @@ export interface FileRouteTypes {
     | '/giris'
     | '/islem'
     | '/_app/alislar'
+    | '/_app/bildirimler'
     | '/_app/kasa'
     | '/_app/musteriler'
     | '/_app/panel'
@@ -341,6 +353,13 @@ declare module '@tanstack/react-router' {
       path: '/alislar'
       fullPath: '/alislar'
       preLoaderRoute: typeof AppAlislarRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/bildirimler': {
+      id: '/_app/bildirimler'
+      path: '/bildirimler'
+      fullPath: '/bildirimler'
+      preLoaderRoute: typeof AppBildirimlerRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/kasa': {
@@ -474,6 +493,7 @@ declare module '@tanstack/react-router' {
 
 interface AppRouteChildren {
   AppAlislarRoute: typeof AppAlislarRoute
+  AppBildirimlerRoute: typeof AppBildirimlerRoute
   AppKasaRoute: typeof AppKasaRoute
   AppMusterilerRoute: typeof AppMusterilerRoute
   AppPanelRoute: typeof AppPanelRoute
@@ -495,6 +515,7 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppAlislarRoute: AppAlislarRoute,
+  AppBildirimlerRoute: AppBildirimlerRoute,
   AppKasaRoute: AppKasaRoute,
   AppMusterilerRoute: AppMusterilerRoute,
   AppPanelRoute: AppPanelRoute,

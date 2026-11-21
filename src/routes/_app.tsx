@@ -1,6 +1,6 @@
 import { createFileRoute, Link, Navigate, Outlet, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Armchair, LayoutDashboard, Users, UserCog, Building2, Package, ShoppingCart, ClipboardList, ClipboardCheck, Warehouse, Truck, LogOut, Wallet, PackagePlus, BarChart3, Wrench, Moon, Sun, Search, Menu } from "lucide-react";
+import { Armchair, LayoutDashboard, Users, UserCog, Building2, Package, ShoppingCart, ClipboardList, ClipboardCheck, Warehouse, Truck, LogOut, Wallet, PackagePlus, BarChart3, Wrench, Moon, Sun, Search, Menu, MessageCircle } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { ROLE_LABELS } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -23,6 +23,7 @@ const NAV = [
   { to: "/tedarikciler", label: "Tedarikçiler", icon: Truck, admin: false },
   { to: "/personel", label: "Personel & Yetki", icon: UserCog, admin: true },
   { to: "/subeler", label: "Şubeler", icon: Building2, admin: true },
+  { to: "/bildirimler", label: "WhatsApp & Bildirimler", icon: MessageCircle, admin: true },
 ] as const;
 
 function AppLayout() {
@@ -49,7 +50,7 @@ function AppLayout() {
           <Armchair className="h-6 w-6 text-sidebar-primary" />
           <span className="font-display font-semibold text-sidebar-accent-foreground">CA MAĞAZA TAKİP</span>
         </div>
-        <nav className="space-y-1 p-3">
+        <nav className="max-h-[calc(100dvh-4rem)] space-y-1 overflow-y-auto p-3">
           {NAV.filter((n) => !n.admin || isAdmin).map((n) => (
             <Link key={n.to} to={n.to} onClick={() => setOpen(false)}
               className="flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"

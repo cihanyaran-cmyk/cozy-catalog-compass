@@ -418,6 +418,24 @@ export type Database = {
           },
         ]
       }
+      messaging_settings: {
+        Row: {
+          id: boolean
+          updated_at: string
+          whatsapp_phone: string
+        }
+        Insert: {
+          id?: boolean
+          updated_at?: string
+          whatsapp_phone: string
+        }
+        Update: {
+          id?: boolean
+          updated_at?: string
+          whatsapp_phone?: string
+        }
+        Relationships: []
+      }
       order_status_history: {
         Row: {
           changed_by: string | null
