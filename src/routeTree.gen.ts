@@ -12,6 +12,8 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as GirisRouteImport } from './routes/giris'
+import { Route as AppAlislarRouteImport } from './routes/_app.alislar'
+import { Route as AppKasaRouteImport } from './routes/_app.kasa'
 import { Route as AppMusterilerRouteImport } from './routes/_app.musteriler'
 import { Route as AppPanelRouteImport } from './routes/_app.panel'
 import { Route as AppPersonelRouteImport } from './routes/_app.personel'
@@ -39,6 +41,16 @@ const GirisRoute = GirisRouteImport.update({
   id: '/giris',
   path: '/giris',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AppAlislarRoute = AppAlislarRouteImport.update({
+  id: '/alislar',
+  path: '/alislar',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppKasaRoute = AppKasaRouteImport.update({
+  id: '/kasa',
+  path: '/kasa',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppMusterilerRoute = AppMusterilerRouteImport.update({
   id: '/musteriler',
@@ -109,6 +121,8 @@ const AppSatislarYeniRoute = AppSatislarYeniRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/giris': typeof GirisRoute
+  '/alislar': typeof AppAlislarRoute
+  '/kasa': typeof AppKasaRoute
   '/musteriler': typeof AppMusterilerRoute
   '/panel': typeof AppPanelRoute
   '/personel': typeof AppPersonelRoute
@@ -126,6 +140,8 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/giris': typeof GirisRoute
+  '/alislar': typeof AppAlislarRoute
+  '/kasa': typeof AppKasaRoute
   '/musteriler': typeof AppMusterilerRoute
   '/panel': typeof AppPanelRoute
   '/personel': typeof AppPersonelRoute
@@ -145,6 +161,8 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_app': typeof AppRouteWithChildren
   '/giris': typeof GirisRoute
+  '/_app/alislar': typeof AppAlislarRoute
+  '/_app/kasa': typeof AppKasaRoute
   '/_app/musteriler': typeof AppMusterilerRoute
   '/_app/panel': typeof AppPanelRoute
   '/_app/personel': typeof AppPersonelRoute
@@ -164,6 +182,8 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/giris'
+    | '/alislar'
+    | '/kasa'
     | '/musteriler'
     | '/panel'
     | '/personel'
@@ -181,6 +201,8 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/giris'
+    | '/alislar'
+    | '/kasa'
     | '/musteriler'
     | '/panel'
     | '/personel'
@@ -199,6 +221,8 @@ export interface FileRouteTypes {
     | '/'
     | '/_app'
     | '/giris'
+    | '/_app/alislar'
+    | '/_app/kasa'
     | '/_app/musteriler'
     | '/_app/panel'
     | '/_app/personel'
@@ -242,6 +266,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/giris'
       preLoaderRoute: typeof GirisRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_app/alislar': {
+      id: '/_app/alislar'
+      path: '/alislar'
+      fullPath: '/alislar'
+      preLoaderRoute: typeof AppAlislarRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/kasa': {
+      id: '/_app/kasa'
+      path: '/kasa'
+      fullPath: '/kasa'
+      preLoaderRoute: typeof AppKasaRouteImport
+      parentRoute: typeof AppRoute
     }
     '/_app/musteriler': {
       id: '/_app/musteriler'
@@ -338,6 +376,8 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppRouteChildren {
+  AppAlislarRoute: typeof AppAlislarRoute
+  AppKasaRoute: typeof AppKasaRoute
   AppMusterilerRoute: typeof AppMusterilerRoute
   AppPanelRoute: typeof AppPanelRoute
   AppPersonelRoute: typeof AppPersonelRoute
@@ -354,6 +394,8 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppAlislarRoute: AppAlislarRoute,
+  AppKasaRoute: AppKasaRoute,
   AppMusterilerRoute: AppMusterilerRoute,
   AppPanelRoute: AppPanelRoute,
   AppPersonelRoute: AppPersonelRoute,

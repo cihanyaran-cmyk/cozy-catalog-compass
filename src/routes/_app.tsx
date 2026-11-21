@@ -1,6 +1,6 @@
 import { createFileRoute, Link, Navigate, Outlet, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Armchair, LayoutDashboard, Users, UserCog, Building2, Package, ShoppingCart, ClipboardList, ClipboardCheck, Warehouse, Truck, LogOut, Moon, Sun, Search, Menu } from "lucide-react";
+import { Armchair, LayoutDashboard, Users, UserCog, Building2, Package, ShoppingCart, ClipboardList, ClipboardCheck, Warehouse, Truck, LogOut, Wallet, PackagePlus, Moon, Sun, Search, Menu } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { ROLE_LABELS } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,8 @@ const NAV = [
   { to: "/urunler", label: "Ürünler", icon: Package, admin: false },
   { to: "/stok", label: "Depo & Stok", icon: Warehouse, admin: false },
   { to: "/sayim", label: "Depo Sayımı", icon: ClipboardCheck, admin: false },
+  { to: "/kasa", label: "Kasa & Finans", icon: Wallet, admin: false },
+  { to: "/alislar", label: "Satın Alma", icon: PackagePlus, admin: false },
   { to: "/tedarikciler", label: "Tedarikçiler", icon: Truck, admin: false },
   { to: "/personel", label: "Personel & Yetki", icon: UserCog, admin: true },
   { to: "/subeler", label: "Şubeler", icon: Building2, admin: true },

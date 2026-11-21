@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PaymentForm } from "@/components/app/PaymentForm";
 import { OrderTracking } from "@/components/app/OrderTracking";
+import { InstallmentPlan } from "@/components/app/InstallmentPlan";
 import { formatTL, formatDate, formatDateTime } from "@/lib/format";
 import { DOC_LABELS, METHOD_LABELS } from "@/lib/sales";
 
@@ -105,6 +106,7 @@ function SaleDetail() {
           {rem > 0 && <PaymentForm customerId={s.customer_id!} saleId={id} suggested={rem} />}
         </div>
       )}
+      {s.doc_type !== "quote" && s.customer_id && <InstallmentPlan saleId={id} customerId={s.customer_id} remaining={rem} />}
     </div>
   );
 }

@@ -28,7 +28,7 @@ Proje çok büyük olduğu için tek seferde değil, birbirine bağlı çalışa
 - Parçalı teslimat, montaj, personel atama
 - Depo transferi, rezervasyon, sayım ve fark raporu
 
-## Aşama 5 — Kasa, finans, satın alma
+## Aşama 5 — Kasa, finans, satın alma ✅
 - Kasa, banka, gider, taksit ve vade hatırlatmaları
 - Alış siparişi, mal kabul, alış faturası, tedarikçi borcu
 
