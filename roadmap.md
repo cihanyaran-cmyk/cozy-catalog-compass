@@ -2,7 +2,7 @@
 
 Proje çok büyük olduğu için tek seferde değil, birbirine bağlı çalışan aşamalar halinde gerçek veritabanıyla geliştirilecek.
 
-## Aşama 1 — Temel altyapı
+## Aşama 1 — Temel altyapı ✅ (+ Müşteri kartları)
 - Lovable Cloud (PostgreSQL, giriş sistemi) etkinleştirme
 - Giriş / kayıt, roller: Yönetici, Satış, Depo, Muhasebe
 - Şube (mağaza) tablosu — çoklu şubeye hazır yapı
