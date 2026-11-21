@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PaymentForm } from "@/components/app/PaymentForm";
+import { OrderTracking } from "@/components/app/OrderTracking";
 import { formatTL, formatDate, formatDateTime } from "@/lib/format";
 import { DOC_LABELS, METHOD_LABELS } from "@/lib/sales";
 
@@ -94,6 +95,8 @@ function SaleDetail() {
         {s.notes && <p className="mt-6 whitespace-pre-wrap border-t pt-4 text-sm">{s.notes}</p>}
         <div className="mt-12 hidden grid-cols-2 gap-8 text-center text-sm print:grid"><div className="border-t pt-2">Satıcı</div><div className="border-t pt-2">Müşteri</div></div>
       </div>
+
+      {s.confirmed_at && s.status !== "completed" && <OrderTracking sale={s} items={items.data ?? []} />}
 
       {s.doc_type !== "quote" && (
         <div className="mt-6 space-y-3 rounded-lg border bg-card p-5 print:hidden">

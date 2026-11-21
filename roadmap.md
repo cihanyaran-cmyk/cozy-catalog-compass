@@ -23,7 +23,7 @@ Proje çok büyük olduğu için tek seferde değil, birbirine bağlı çalışa
 - Satışta otomatik: stok düşümü + müşteri cari borcu
 - Tahsilatta otomatik borç azalması, cari ekstre
 
-## Aşama 4 — Sipariş, teslimat, depo
+## Aşama 4 — Sipariş, teslimat, depo ✅ (rezervasyon hariç)
 - Sipariş durumları (Alındı → Teslim edildi / İptal), geciken uyarısı
 - Parçalı teslimat, montaj, personel atama
 - Depo transferi, rezervasyon, sayım ve fark raporu

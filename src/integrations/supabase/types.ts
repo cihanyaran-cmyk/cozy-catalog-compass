@@ -225,6 +225,83 @@ export type Database = {
           },
         ]
       }
+      deliveries: {
+        Row: {
+          created_at: string
+          delivered_by: string | null
+          id: string
+          note: string | null
+          quantity: number
+          sale_id: string
+          sale_item_id: string
+        }
+        Insert: {
+          created_at?: string
+          delivered_by?: string | null
+          id?: string
+          note?: string | null
+          quantity: number
+          sale_id: string
+          sale_item_id: string
+        }
+        Update: {
+          created_at?: string
+          delivered_by?: string | null
+          id?: string
+          note?: string | null
+          quantity?: number
+          sale_id?: string
+          sale_item_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "deliveries_sale_id_fkey"
+            columns: ["sale_id"]
+            isOneToOne: false
+            referencedRelation: "sales"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "deliveries_sale_item_id_fkey"
+            columns: ["sale_item_id"]
+            isOneToOne: false
+            referencedRelation: "sale_items"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      order_status_history: {
+        Row: {
+          changed_by: string | null
+          created_at: string
+          id: string
+          sale_id: string
+          status: string
+        }
+        Insert: {
+          changed_by?: string | null
+          created_at?: string
+          id?: string
+          sale_id: string
+          status: string
+        }
+        Update: {
+          changed_by?: string | null
+          created_at?: string
+          id?: string
+          sale_id?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_status_history_sale_id_fkey"
+            columns: ["sale_id"]
+            isOneToOne: false
+            referencedRelation: "sales"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       payments: {
         Row: {
           amount: number
@@ -433,6 +510,7 @@ export type Database = {
       }
       sale_items: {
         Row: {
+          delivered_qty: number
           description: string | null
           discount_pct: number
           id: string
@@ -444,6 +522,7 @@ export type Database = {
           vat_rate: number
         }
         Insert: {
+          delivered_qty?: number
           description?: string | null
           discount_pct?: number
           id?: string
@@ -455,6 +534,7 @@ export type Database = {
           vat_rate?: number
         }
         Update: {
+          delivered_qty?: number
           description?: string | null
           discount_pct?: number
           id?: string
@@ -484,12 +564,17 @@ export type Database = {
       }
       sales: {
         Row: {
+          actual_delivery_date: string | null
+          assembly_done: boolean
           assembly_fee: number
+          assembly_required: boolean
+          assigned_to: string | null
           branch_id: string | null
           confirmed_at: string | null
           created_at: string
           created_by: string | null
           customer_id: string | null
+          delivery_address: string | null
           delivery_date: string | null
           discount: number
           doc_no: number
@@ -506,12 +591,17 @@ export type Database = {
           warehouse_id: string | null
         }
         Insert: {
+          actual_delivery_date?: string | null
+          assembly_done?: boolean
           assembly_fee?: number
+          assembly_required?: boolean
+          assigned_to?: string | null
           branch_id?: string | null
           confirmed_at?: string | null
           created_at?: string
           created_by?: string | null
           customer_id?: string | null
+          delivery_address?: string | null
           delivery_date?: string | null
           discount?: number
           doc_no?: number
@@ -528,12 +618,17 @@ export type Database = {
           warehouse_id?: string | null
         }
         Update: {
+          actual_delivery_date?: string | null
+          assembly_done?: boolean
           assembly_fee?: number
+          assembly_required?: boolean
+          assigned_to?: string | null
           branch_id?: string | null
           confirmed_at?: string | null
           created_at?: string
           created_by?: string | null
           customer_id?: string | null
+          delivery_address?: string | null
           delivery_date?: string | null
           discount?: number
           doc_no?: number
@@ -550,6 +645,13 @@ export type Database = {
           warehouse_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "sales_assigned_to_fkey"
+            columns: ["assigned_to"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "sales_branch_id_fkey"
             columns: ["branch_id"]
@@ -599,6 +701,83 @@ export type Database = {
           },
           {
             foreignKeyName: "stock_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "warehouses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      stock_count_lines: {
+        Row: {
+          count_id: string
+          counted: number | null
+          expected: number
+          id: string
+          product_id: string
+        }
+        Insert: {
+          count_id: string
+          counted?: number | null
+          expected?: number
+          id?: string
+          product_id: string
+        }
+        Update: {
+          count_id?: string
+          counted?: number | null
+          expected?: number
+          id?: string
+          product_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stock_count_lines_count_id_fkey"
+            columns: ["count_id"]
+            isOneToOne: false
+            referencedRelation: "stock_counts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stock_count_lines_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      stock_counts: {
+        Row: {
+          closed_at: string | null
+          created_at: string
+          created_by: string | null
+          id: string
+          note: string | null
+          status: string
+          warehouse_id: string
+        }
+        Insert: {
+          closed_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          note?: string | null
+          status?: string
+          warehouse_id: string
+        }
+        Update: {
+          closed_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          note?: string | null
+          status?: string
+          warehouse_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stock_counts_warehouse_id_fkey"
             columns: ["warehouse_id"]
             isOneToOne: false
             referencedRelation: "warehouses"
@@ -758,6 +937,11 @@ export type Database = {
         Args: { _roles: Database["public"]["Enums"]["app_role"][] }
         Returns: boolean
       }
+      cancel_order: {
+        Args: { _id: string; _reason: string }
+        Returns: undefined
+      }
+      close_stock_count: { Args: { _id: string }; Returns: undefined }
       confirm_sale: { Args: { _as?: string; _id: string }; Returns: undefined }
       has_role: {
         Args: {
@@ -768,6 +952,14 @@ export type Database = {
       }
       is_staff: { Args: { _user_id: string }; Returns: boolean }
       recalc_sale: { Args: { _id: string }; Returns: undefined }
+      set_order_status: {
+        Args: { _id: string; _status: string }
+        Returns: undefined
+      }
+      start_stock_count: {
+        Args: { _note: string; _warehouse: string }
+        Returns: string
+      }
       transfer_stock: {
         Args: {
           _from: string

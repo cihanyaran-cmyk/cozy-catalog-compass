@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { formatTL } from "@/lib/format";
 import { lineTotal, saleTotals, METHOD_LABELS, type DraftItem } from "@/lib/sales";
@@ -43,6 +44,7 @@ function NewSale() {
   const [delivery, setDelivery] = useState("");
   const [due, setDue] = useState("");
   const [notes, setNotes] = useState("");
+  const [assembly_required, setAsmReq] = useState(false);
   const [pays, setPays] = useState<Pay[]>([]);
   const [busy, setBusy] = useState(false);
 
@@ -68,7 +70,7 @@ function NewSale() {
     try {
       const h = await supabase.from("sales").insert({ customer_id: customer, warehouse_id: wh || null, sale_kind: kind, doc_type: "quote",
         discount: Number(discount), shipping_fee: Number(shipping), assembly_fee: Number(assembly),
-        delivery_date: delivery || null, due_date: due || null, notes }).select("id").single();
+        delivery_date: delivery || null, due_date: due || null, notes, assembly_required }).select("id").single();
       if (h.error) throw h.error;
       const id = h.data.id;
       const r = await supabase.from("sale_items").insert(items.map((i) => ({ ...i, sale_id: id }))); if (r.error) throw r.error;
@@ -102,6 +104,7 @@ function NewSale() {
                 <SelectContent>{whs.data?.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}</SelectContent></Select></div>
             <div className="space-y-2"><Label>Teslim tarihi</Label><Input type="date" value={delivery} onChange={(e) => setDelivery(e.target.value)} /></div>
             <div className="space-y-2"><Label>Vade tarihi</Label><Input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></div>
+            <label className="flex items-center gap-2 text-sm sm:col-span-3"><Checkbox checked={assembly_required} onCheckedChange={(v) => setAsmReq(v === true)} />Montaj / kurulum gerekli</label>
           </div>
 
           <div className="rounded-lg border bg-card p-5">
@@ -158,7 +161,7 @@ function NewSale() {
             <Button size="lg" disabled={busy} onClick={() => save("sale")}>Satışı tamamla</Button>
             <Button variant="secondary" disabled={busy} onClick={() => save("order")}>Sipariş olarak kaydet</Button>
             <Button variant="outline" disabled={busy} onClick={() => save("quote")}>Teklif olarak kaydet</Button>
-            <p className="text-xs text-muted-foreground">Satış ve siparişte stok düşer ve kalan tutar müşterinin cari hesabına borç yazılır. Teklif stok ve cariyi etkilemez.</p>
+            <p className="text-xs text-muted-foreground">Satış ve siparişte stok düşer ve kalan tutar müşterinin cari hesabına borç yazılır. Teklif stok ve cariyi etkilemez. Teslim tarihi veya montaj girilen satışlar teslimat takibine düşer.</p>
           </div>
         </div>
       </div>

@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Users, Wallet, Building2, UserCog } from "lucide-react";
+import { Users, Wallet, ClipboardList, AlertTriangle } from "lucide-react";
+import { isLate, isOpenOrder, todayIstanbul } from "@/lib/orders";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader } from "@/components/app/PageHeader";
 import { formatTL, formatDateTime } from "@/lib/format";
@@ -22,14 +23,14 @@ function Panel() {
   const stats = useQuery({
     queryKey: ["panel-stats"],
     queryFn: async () => {
-      const [c, b, br, p] = await Promise.all([
+      const [c, b, o] = await Promise.all([
         supabase.from("customers").select("id", { count: "exact", head: true }),
         supabase.from("customers").select("balance"),
-        supabase.from("branches").select("id", { count: "exact", head: true }),
-        supabase.from("profiles").select("id", { count: "exact", head: true }),
+        supabase.from("sales").select("status,delivery_date").not("confirmed_at", "is", null).neq("status", "completed"),
       ]);
+      const orders = o.data ?? []; const today = todayIstanbul();
       const receivable = (b.data ?? []).reduce((s, r) => s + Math.max(0, Number(r.balance)), 0);
-      return { customers: c.count ?? 0, receivable, branches: br.count ?? 0, staff: p.count ?? 0 };
+      return { customers: c.count ?? 0, receivable, pending: orders.filter((x) => isOpenOrder(x.status)).length, late: orders.filter((x) => isLate(x, today)).length };
     },
   });
   const recent = useQuery({
@@ -40,8 +41,8 @@ function Panel() {
   const cards = [
     { label: "Toplam Müşteri", value: s?.customers ?? "—", icon: Users },
     { label: "Tahsil Edilecek Alacak", value: s ? formatTL(s.receivable) : "—", icon: Wallet },
-    { label: "Şube Sayısı", value: s?.branches ?? "—", icon: Building2 },
-    { label: "Personel", value: s?.staff ?? "—", icon: UserCog },
+    { label: "Bekleyen Sipariş", value: s?.pending ?? "—", icon: ClipboardList },
+    { label: "Geciken Teslimat", value: s?.late ?? "—", icon: AlertTriangle },
   ];
   return (
     <div>

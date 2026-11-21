@@ -22,6 +22,20 @@
       "when": 1795259379441,
       "tag": "0002_sales_ledger",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795260134680,
+      "tag": "0003_orders_delivery_counts",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795260332601,
+      "tag": "0004_fix_confirm_sale_scope",
+      "breakpoints": true
     }
   ]
 }
