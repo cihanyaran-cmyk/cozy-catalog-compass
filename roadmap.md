@@ -1,0 +1,43 @@
+# CA MAĞAZA TAKİP — Yol Haritası
+
+Proje çok büyük olduğu için tek seferde değil, birbirine bağlı çalışan aşamalar halinde gerçek veritabanıyla geliştirilecek.
+
+## Aşama 1 — Temel altyapı
+- Lovable Cloud (PostgreSQL, giriş sistemi) etkinleştirme
+- Giriş / kayıt, roller: Yönetici, Satış, Depo, Muhasebe
+- Şube (mağaza) tablosu — çoklu şubeye hazır yapı
+- ERP iskeleti: sabit sol menü, üst arama + kullanıcı alanı, açık/koyu tema
+- Türkçe arayüz, TL ve Türkiye tarih formatı
+- İşlem geçmişi (audit log) tablosu
+
+## Aşama 2 — Ana kartlar
+- Müşteri kartları ve grupları
+- Tedarikçi kartları
+- Ürün kartları: kod, barkod, kategori, marka, varyant (renk/kumaş/ölçü), alış/satış fiyatı, KDV, görsel
+- Takım ürünler (koltuk takımı vb.) ve parça bazlı stok
+- Depolar ve depo bazlı stok
+
+## Aşama 3 — Satış ve cari
+- Hızlı satış ekranı, teklif, sipariş, siparişten satışa dönüşüm
+- İndirim, parçalı/vadeli ödeme, kapora ve kalan ödeme
+- Satışta otomatik: stok düşümü + müşteri cari borcu
+- Tahsilatta otomatik borç azalması, cari ekstre
+
+## Aşama 4 — Sipariş, teslimat, depo
+- Sipariş durumları (Alındı → Teslim edildi / İptal), geciken uyarısı
+- Parçalı teslimat, montaj, personel atama
+- Depo transferi, rezervasyon, sayım ve fark raporu
+
+## Aşama 5 — Kasa, finans, satın alma
+- Kasa, banka, gider, taksit ve vade hatırlatmaları
+- Alış siparişi, mal kabul, alış faturası, tedarikçi borcu
+
+## Aşama 6 — Dashboard, raporlar, servis
+- Grafikli ana ekran (ciro, kâr, stok değeri, alacak/borç, en çok satanlar, en iyi personel)
+- Excel/PDF dışa aktarma, A4 ve termal çıktı
+- İade/değişim, garanti ve servis kayıtları
+
+## Teknik notlar
+- Kritik iş kuralları (stok, cari bakiye) veritabanı fonksiyonları ve tetikleyicilerle atomik işlenir
+- Tüm tablolarda RLS + rol kontrolü, şube kimliği (branch_id)
+- Her aşama sonunda testler ve tarayıcıda uçtan uca kontrol

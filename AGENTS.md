@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+- Auth state lives in `src/lib/auth.tsx` (client session); app pages sit under the `_app` pathless layout which guards sign-in — keeps every module behind login.
+- Roles live only in `public.user_roles` checked via `has_role`/`is_staff` in RLS; first signup becomes admin via trigger — prevents privilege escalation.
+- Every business table gets an `audit_log` trigger (`log_change`) — all actions recorded per user.
+- Cross-module side effects (stock, balances) must be done in DB functions/triggers, not client code — keeps data consistent.

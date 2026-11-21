@@ -1,23 +1,20 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Navigate } from "@tanstack/react-router";
+import { useAuth } from "@/lib/auth";
 
-// The home route ships no og:image, so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
 export const Route = createFileRoute("/")({
+  head: () => ({
+    meta: [
+      { title: "CA MAĞAZA TAKİP — Mobilya Mağaza Yönetimi" },
+      { name: "description", content: "Mobilya mağazaları için satış, stok, cari ve teslimat takip sistemi." },
+      { property: "og:title", content: "CA MAĞAZA TAKİP" },
+      { property: "og:description", content: "Mobilya mağazaları için ERP ve yönetim sistemi." },
+    ],
+  }),
   component: Index,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
 function Index() {
-  return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
-    </div>
-  );
+  const { session, loading } = useAuth();
+  if (loading) return <div className="min-h-screen bg-background" />;
+  return <Navigate to={session ? "/panel" : "/giris"} />;
 }

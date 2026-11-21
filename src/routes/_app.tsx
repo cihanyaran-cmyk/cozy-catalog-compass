@@ -1,0 +1,80 @@
+import { createFileRoute, Link, Navigate, Outlet, useNavigate } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { Armchair, LayoutDashboard, Users, UserCog, Building2, LogOut, Moon, Sun, Search, Menu } from "lucide-react";
+import { useAuth } from "@/lib/auth";
+import { ROLE_LABELS } from "@/lib/format";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+
+export const Route = createFileRoute("/_app")({ component: AppLayout });
+
+const NAV = [
+  { to: "/panel", label: "Ana Panel", icon: LayoutDashboard, admin: false },
+  { to: "/musteriler", label: "Müşteriler", icon: Users, admin: false },
+  { to: "/personel", label: "Personel & Yetki", icon: UserCog, admin: true },
+  { to: "/subeler", label: "Şubeler", icon: Building2, admin: true },
+] as const;
+
+function AppLayout() {
+  const { session, loading, roles, fullName, signOut } = useAuth();
+  const nav = useNavigate();
+  const [dark, setDark] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+
+  useEffect(() => { setDark(localStorage.getItem("theme") === "dark"); }, []);
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", dark);
+    localStorage.setItem("theme", dark ? "dark" : "light");
+  }, [dark]);
+
+  if (loading) return <div className="min-h-screen bg-background" />;
+  if (!session) return <Navigate to="/giris" />;
+  const isAdmin = roles.includes("admin");
+
+  return (
+    <div className="flex min-h-screen bg-background">
+      <aside className={`fixed inset-y-0 left-0 z-40 w-64 bg-sidebar text-sidebar-foreground transition-transform lg:translate-x-0 ${open ? "translate-x-0" : "-translate-x-full"}`}>
+        <div className="flex h-16 items-center gap-2 border-b border-sidebar-border px-5">
+          <Armchair className="h-6 w-6 text-sidebar-primary" />
+          <span className="font-display font-semibold text-sidebar-accent-foreground">CA MAĞAZA TAKİP</span>
+        </div>
+        <nav className="space-y-1 p-3">
+          {NAV.filter((n) => !n.admin || isAdmin).map((n) => (
+            <Link key={n.to} to={n.to} onClick={() => setOpen(false)}
+              className="flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+              activeProps={{ className: "bg-sidebar-accent text-sidebar-primary font-medium" }}>
+              <n.icon className="h-4 w-4" />{n.label}
+            </Link>
+          ))}
+        </nav>
+      </aside>
+      {open && <div className="fixed inset-0 z-30 bg-foreground/40 lg:hidden" onClick={() => setOpen(false)} />}
+      <div className="flex min-w-0 flex-1 flex-col lg:pl-64">
+        <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b bg-card/95 px-4 backdrop-blur">
+          <Button variant="ghost" size="icon" className="lg:hidden" onClick={() => setOpen(true)} aria-label="Menü"><Menu /></Button>
+          <form className="relative max-w-md flex-1" onSubmit={(e) => { e.preventDefault(); nav({ to: "/musteriler", search: { q } }); }}>
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input className="pl-9" placeholder="Müşteri ara (ad, telefon)…" value={q} onChange={(e) => setQ(e.target.value)} />
+          </form>
+          <div className="ml-auto flex items-center gap-2">
+            <Button variant="ghost" size="icon" onClick={() => setDark(!dark)} aria-label="Tema">{dark ? <Sun /> : <Moon />}</Button>
+            <div className="hidden text-right sm:block">
+              <div className="text-sm font-medium">{fullName || session.user.email}</div>
+              <div className="text-xs text-muted-foreground">{roles.map((r) => ROLE_LABELS[r]).join(", ") || "Yetki bekleniyor"}</div>
+            </div>
+            <Button variant="ghost" size="icon" onClick={signOut} aria-label="Çıkış"><LogOut /></Button>
+          </div>
+        </header>
+        <main className="flex-1 p-4 md:p-8">
+          {roles.length === 0 ? (
+            <div className="mx-auto max-w-md rounded-lg border bg-card p-8 text-center">
+              <h2 className="font-display text-xl font-semibold">Yetki bekleniyor</h2>
+              <p className="mt-2 text-sm text-muted-foreground">Hesabınız oluşturuldu. Yöneticinin size bir rol ataması gerekiyor.</p>
+            </div>
+          ) : <Outlet />}
+        </main>
+      </div>
+    </div>
+  );
+}
