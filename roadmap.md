@@ -10,7 +10,7 @@ Proje çok büyük olduğu için tek seferde değil, birbirine bağlı çalışa
 - Türkçe arayüz, TL ve Türkiye tarih formatı
 - İşlem geçmişi (audit log) tablosu
 
-## Aşama 2 — Ana kartlar
+## Aşama 2 — Ana kartlar ✅
 - Müşteri kartları ve grupları
 - Tedarikçi kartları
 - Ürün kartları: kod, barkod, kategori, marka, varyant (renk/kumaş/ölçü), alış/satış fiyatı, KDV, görsel

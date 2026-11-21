@@ -68,6 +68,24 @@ export type Database = {
         }
         Relationships: []
       }
+      categories: {
+        Row: {
+          created_at: string
+          id: string
+          name: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          name: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          name?: string
+        }
+        Relationships: []
+      }
       customer_groups: {
         Row: {
           created_at: string
@@ -149,6 +167,126 @@ export type Database = {
           },
         ]
       }
+      product_set_items: {
+        Row: {
+          component_id: string
+          id: string
+          quantity: number
+          set_id: string
+        }
+        Insert: {
+          component_id: string
+          id?: string
+          quantity?: number
+          set_id: string
+        }
+        Update: {
+          component_id?: string
+          id?: string
+          quantity?: number
+          set_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "product_set_items_component_id_fkey"
+            columns: ["component_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "product_set_items_set_id_fkey"
+            columns: ["set_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      products: {
+        Row: {
+          active: boolean
+          barcode: string | null
+          brand: string | null
+          category_id: string | null
+          code: string
+          color: string | null
+          created_at: string
+          dimensions: string | null
+          fabric: string | null
+          id: string
+          image_url: string | null
+          is_set: boolean
+          min_stock: number
+          model: string | null
+          name: string
+          notes: string | null
+          purchase_price: number
+          sale_price: number
+          supplier_id: string | null
+          vat_rate: number
+        }
+        Insert: {
+          active?: boolean
+          barcode?: string | null
+          brand?: string | null
+          category_id?: string | null
+          code: string
+          color?: string | null
+          created_at?: string
+          dimensions?: string | null
+          fabric?: string | null
+          id?: string
+          image_url?: string | null
+          is_set?: boolean
+          min_stock?: number
+          model?: string | null
+          name: string
+          notes?: string | null
+          purchase_price?: number
+          sale_price?: number
+          supplier_id?: string | null
+          vat_rate?: number
+        }
+        Update: {
+          active?: boolean
+          barcode?: string | null
+          brand?: string | null
+          category_id?: string | null
+          code?: string
+          color?: string | null
+          created_at?: string
+          dimensions?: string | null
+          fabric?: string | null
+          id?: string
+          image_url?: string | null
+          is_set?: boolean
+          min_stock?: number
+          model?: string | null
+          name?: string
+          notes?: string | null
+          purchase_price?: number
+          sale_price?: number
+          supplier_id?: string | null
+          vat_rate?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "products_category_id_fkey"
+            columns: ["category_id"]
+            isOneToOne: false
+            referencedRelation: "categories"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "products_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "suppliers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           active: boolean
@@ -187,6 +325,132 @@ export type Database = {
           },
         ]
       }
+      stock: {
+        Row: {
+          product_id: string
+          quantity: number
+          warehouse_id: string
+        }
+        Insert: {
+          product_id: string
+          quantity?: number
+          warehouse_id: string
+        }
+        Update: {
+          product_id?: string
+          quantity?: number
+          warehouse_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stock_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stock_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "warehouses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      stock_movements: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          movement_type: string
+          note: string | null
+          product_id: string
+          quantity: number
+          ref_id: string | null
+          ref_type: string | null
+          warehouse_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          movement_type: string
+          note?: string | null
+          product_id: string
+          quantity: number
+          ref_id?: string | null
+          ref_type?: string | null
+          warehouse_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          movement_type?: string
+          note?: string | null
+          product_id?: string
+          quantity?: number
+          ref_id?: string | null
+          ref_type?: string | null
+          warehouse_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stock_movements_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stock_movements_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "warehouses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      suppliers: {
+        Row: {
+          address: string | null
+          balance: number
+          contact_name: string | null
+          created_at: string
+          email: string | null
+          id: string
+          name: string
+          notes: string | null
+          phone: string | null
+          tax_no: string | null
+        }
+        Insert: {
+          address?: string | null
+          balance?: number
+          contact_name?: string | null
+          created_at?: string
+          email?: string | null
+          id?: string
+          name: string
+          notes?: string | null
+          phone?: string | null
+          tax_no?: string | null
+        }
+        Update: {
+          address?: string | null
+          balance?: number
+          contact_name?: string | null
+          created_at?: string
+          email?: string | null
+          id?: string
+          name?: string
+          notes?: string | null
+          phone?: string | null
+          tax_no?: string | null
+        }
+        Relationships: []
+      }
       user_roles: {
         Row: {
           id: string
@@ -205,11 +469,47 @@ export type Database = {
         }
         Relationships: []
       }
+      warehouses: {
+        Row: {
+          address: string | null
+          branch_id: string | null
+          created_at: string
+          id: string
+          name: string
+        }
+        Insert: {
+          address?: string | null
+          branch_id?: string | null
+          created_at?: string
+          id?: string
+          name: string
+        }
+        Update: {
+          address?: string | null
+          branch_id?: string | null
+          created_at?: string
+          id?: string
+          name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "warehouses_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
+      can_any: {
+        Args: { _roles: Database["public"]["Enums"]["app_role"][] }
+        Returns: boolean
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -218,6 +518,16 @@ export type Database = {
         Returns: boolean
       }
       is_staff: { Args: { _user_id: string }; Returns: boolean }
+      transfer_stock: {
+        Args: {
+          _from: string
+          _note: string
+          _product: string
+          _qty: number
+          _to: string
+        }
+        Returns: undefined
+      }
     }
     Enums: {
       app_role: "admin" | "sales" | "warehouse" | "accounting"

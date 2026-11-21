@@ -1,0 +1,83 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { toast } from "sonner";
+import { Plus, Pencil, Trash2 } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import type { Tables } from "@/integrations/supabase/types";
+import { PageHeader } from "@/components/app/PageHeader";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { formatTL } from "@/lib/format";
+import { useAuth } from "@/lib/auth";
+
+export const Route = createFileRoute("/_app/tedarikciler")({
+  head: () => ({ meta: [
+    { title: "Tedarikçiler — CA MAĞAZA TAKİP" },
+    { name: "description", content: "Tedarikçi kartları ve borç durumu." },
+    { property: "og:title", content: "Tedarikçiler — CA MAĞAZA TAKİP" },
+    { property: "og:description", content: "Tedarikçi kartları." },
+  ] }),
+  component: Suppliers,
+});
+
+const empty = { name: "", contact_name: "", phone: "", email: "", address: "", tax_no: "", notes: "" };
+
+function Suppliers() {
+  const { hasRole } = useAuth();
+  const canWrite = hasRole("accounting") || hasRole("warehouse");
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<Tables<"suppliers"> | null>(null);
+  const [form, setForm] = useState(empty);
+  const list = useQuery({ queryKey: ["suppliers"], queryFn: async () => (await supabase.from("suppliers").select("*").order("name")).data ?? [] });
+  const save = useMutation({
+    mutationFn: async () => {
+      const r = editing ? await supabase.from("suppliers").update(form).eq("id", editing.id) : await supabase.from("suppliers").insert(form);
+      if (r.error) throw r.error;
+    },
+    onSuccess: () => { toast.success("Tedarikçi kaydedildi"); setOpen(false); qc.invalidateQueries({ queryKey: ["suppliers"] }); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const remove = useMutation({
+    mutationFn: async (id: string) => { const { error } = await supabase.from("suppliers").delete().eq("id", id); if (error) throw error; },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["suppliers"] }),
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const f = (k: keyof typeof empty) => ({ value: form[k], onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm({ ...form, [k]: e.target.value }) });
+  return (
+    <div>
+      <PageHeader title="Tedarikçiler" description={`${list.data?.length ?? 0} tedarikçi`} actions={canWrite && <Button onClick={() => { setEditing(null); setForm(empty); setOpen(true); }}><Plus />Yeni Tedarikçi</Button>} />
+      <div className="rounded-lg border bg-card"><Table>
+        <TableHeader><TableRow><TableHead>Firma</TableHead><TableHead>Yetkili</TableHead><TableHead>Telefon</TableHead><TableHead className="text-right">Borcumuz</TableHead><TableHead /></TableRow></TableHeader>
+        <TableBody>
+          {(list.data ?? []).length === 0 && <TableRow><TableCell colSpan={5} className="py-10 text-center text-muted-foreground">Henüz tedarikçi yok.</TableCell></TableRow>}
+          {list.data?.map((s) => (
+            <TableRow key={s.id}><TableCell className="font-medium">{s.name}</TableCell><TableCell>{s.contact_name}</TableCell><TableCell>{s.phone}</TableCell>
+              <TableCell className="text-right">{formatTL(s.balance)}</TableCell>
+              <TableCell className="whitespace-nowrap text-right">{canWrite && <>
+                <Button size="icon" variant="ghost" aria-label="Düzenle" onClick={() => { setEditing(s); setForm({ name: s.name, contact_name: s.contact_name ?? "", phone: s.phone ?? "", email: s.email ?? "", address: s.address ?? "", tax_no: s.tax_no ?? "", notes: s.notes ?? "" }); setOpen(true); }}><Pencil /></Button>
+                <Button size="icon" variant="ghost" aria-label="Sil" onClick={() => { if (confirm(`${s.name} silinsin mi?`)) remove.mutate(s.id); }}><Trash2 /></Button></>}</TableCell></TableRow>))}
+        </TableBody></Table></div>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader><DialogTitle>{editing ? "Tedarikçiyi düzenle" : "Yeni tedarikçi"}</DialogTitle></DialogHeader>
+          <form id="sf" className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+            <div className="space-y-2 sm:col-span-2"><Label>Firma adı *</Label><Input required {...f("name")} /></div>
+            <div className="space-y-2"><Label>Yetkili</Label><Input {...f("contact_name")} /></div>
+            <div className="space-y-2"><Label>Telefon</Label><Input {...f("phone")} /></div>
+            <div className="space-y-2"><Label>E-posta</Label><Input type="email" {...f("email")} /></div>
+            <div className="space-y-2"><Label>Vergi No</Label><Input {...f("tax_no")} /></div>
+            <div className="space-y-2 sm:col-span-2"><Label>Adres</Label><Textarea rows={2} {...f("address")} /></div>
+            <div className="space-y-2 sm:col-span-2"><Label>Notlar</Label><Textarea rows={2} {...f("notes")} /></div>
+          </form>
+          <DialogFooter><Button variant="outline" onClick={() => setOpen(false)}>Vazgeç</Button><Button type="submit" form="sf" disabled={save.isPending}>Kaydet</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

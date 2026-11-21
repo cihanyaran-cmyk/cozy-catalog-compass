@@ -15,7 +15,10 @@ import { Route as GirisRouteImport } from './routes/giris'
 import { Route as AppMusterilerRouteImport } from './routes/_app.musteriler'
 import { Route as AppPanelRouteImport } from './routes/_app.panel'
 import { Route as AppPersonelRouteImport } from './routes/_app.personel'
+import { Route as AppStokRouteImport } from './routes/_app.stok'
 import { Route as AppSubelerRouteImport } from './routes/_app.subeler'
+import { Route as AppTedarikcilerRouteImport } from './routes/_app.tedarikciler'
+import { Route as AppUrunlerRouteImport } from './routes/_app.urunler'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -46,9 +49,24 @@ const AppPersonelRoute = AppPersonelRouteImport.update({
   path: '/personel',
   getParentRoute: () => AppRoute,
 } as any)
+const AppStokRoute = AppStokRouteImport.update({
+  id: '/stok',
+  path: '/stok',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppSubelerRoute = AppSubelerRouteImport.update({
   id: '/subeler',
   path: '/subeler',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppTedarikcilerRoute = AppTedarikcilerRouteImport.update({
+  id: '/tedarikciler',
+  path: '/tedarikciler',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppUrunlerRoute = AppUrunlerRouteImport.update({
+  id: '/urunler',
+  path: '/urunler',
   getParentRoute: () => AppRoute,
 } as any)
 
@@ -58,7 +76,10 @@ export interface FileRoutesByFullPath {
   '/musteriler': typeof AppMusterilerRoute
   '/panel': typeof AppPanelRoute
   '/personel': typeof AppPersonelRoute
+  '/stok': typeof AppStokRoute
   '/subeler': typeof AppSubelerRoute
+  '/tedarikciler': typeof AppTedarikcilerRoute
+  '/urunler': typeof AppUrunlerRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -66,7 +87,10 @@ export interface FileRoutesByTo {
   '/musteriler': typeof AppMusterilerRoute
   '/panel': typeof AppPanelRoute
   '/personel': typeof AppPersonelRoute
+  '/stok': typeof AppStokRoute
   '/subeler': typeof AppSubelerRoute
+  '/tedarikciler': typeof AppTedarikcilerRoute
+  '/urunler': typeof AppUrunlerRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -76,14 +100,34 @@ export interface FileRoutesById {
   '/_app/musteriler': typeof AppMusterilerRoute
   '/_app/panel': typeof AppPanelRoute
   '/_app/personel': typeof AppPersonelRoute
+  '/_app/stok': typeof AppStokRoute
   '/_app/subeler': typeof AppSubelerRoute
+  '/_app/tedarikciler': typeof AppTedarikcilerRoute
+  '/_app/urunler': typeof AppUrunlerRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/giris' | '/musteriler' | '/panel' | '/personel' | '/subeler'
+    | '/'
+    | '/giris'
+    | '/musteriler'
+    | '/panel'
+    | '/personel'
+    | '/stok'
+    | '/subeler'
+    | '/tedarikciler'
+    | '/urunler'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/giris' | '/musteriler' | '/panel' | '/personel' | '/subeler'
+  to:
+    | '/'
+    | '/giris'
+    | '/musteriler'
+    | '/panel'
+    | '/personel'
+    | '/stok'
+    | '/subeler'
+    | '/tedarikciler'
+    | '/urunler'
   id:
     | '__root__'
     | '/'
@@ -92,7 +136,10 @@ export interface FileRouteTypes {
     | '/_app/musteriler'
     | '/_app/panel'
     | '/_app/personel'
+    | '/_app/stok'
     | '/_app/subeler'
+    | '/_app/tedarikciler'
+    | '/_app/urunler'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -145,11 +192,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppPersonelRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/stok': {
+      id: '/_app/stok'
+      path: '/stok'
+      fullPath: '/stok'
+      preLoaderRoute: typeof AppStokRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/subeler': {
       id: '/_app/subeler'
       path: '/subeler'
       fullPath: '/subeler'
       preLoaderRoute: typeof AppSubelerRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/tedarikciler': {
+      id: '/_app/tedarikciler'
+      path: '/tedarikciler'
+      fullPath: '/tedarikciler'
+      preLoaderRoute: typeof AppTedarikcilerRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/urunler': {
+      id: '/_app/urunler'
+      path: '/urunler'
+      fullPath: '/urunler'
+      preLoaderRoute: typeof AppUrunlerRouteImport
       parentRoute: typeof AppRoute
     }
   }
@@ -159,14 +227,20 @@ interface AppRouteChildren {
   AppMusterilerRoute: typeof AppMusterilerRoute
   AppPanelRoute: typeof AppPanelRoute
   AppPersonelRoute: typeof AppPersonelRoute
+  AppStokRoute: typeof AppStokRoute
   AppSubelerRoute: typeof AppSubelerRoute
+  AppTedarikcilerRoute: typeof AppTedarikcilerRoute
+  AppUrunlerRoute: typeof AppUrunlerRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
   AppMusterilerRoute: AppMusterilerRoute,
   AppPanelRoute: AppPanelRoute,
   AppPersonelRoute: AppPersonelRoute,
+  AppStokRoute: AppStokRoute,
   AppSubelerRoute: AppSubelerRoute,
+  AppTedarikcilerRoute: AppTedarikcilerRoute,
+  AppUrunlerRoute: AppUrunlerRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
