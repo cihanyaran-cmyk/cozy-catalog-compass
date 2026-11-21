@@ -1,3 +1,4 @@
+import { csvCell } from "@/lib/reports";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -85,7 +86,7 @@ function Customers() {
   }
   function exportCsv() {
     const head = ["Ad Soyad", "Telefon", "E-posta", "Şehir", "Grup", "Bakiye"];
-    const lines = rows.map((c) => [c.full_name, c.phone, c.email, c.city, groupName(c.group_id), c.balance].map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(";"));
+    const lines = rows.map((c) => [c.full_name, c.phone, c.email, c.city, groupName(c.group_id), c.balance].map(csvCell).join(";"));
     const blob = new Blob(["\uFEFF" + [head.join(";"), ...lines].join("\n")], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "musteriler.csv"; a.click();
   }

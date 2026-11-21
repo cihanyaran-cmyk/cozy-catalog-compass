@@ -1,3 +1,4 @@
+import { csvCell } from "@/lib/reports";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -95,7 +96,7 @@ function Products() {
 
   function exportCsv() {
     const head = ["Kod", "Barkod", "Ürün", "Marka", "Alış", "Satış", "KDV", "Stok"];
-    const lines = rows.map((p) => [p.code, p.barcode, p.name, p.brand, p.purchase_price, p.sale_price, p.vat_rate, total(p.id)].map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(";"));
+    const lines = rows.map((p) => [p.code, p.barcode, p.name, p.brand, p.purchase_price, p.sale_price, p.vat_rate, total(p.id)].map(csvCell).join(";"));
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\uFEFF" + [head.join(";"), ...lines].join("\n")], { type: "text/csv" })); a.download = "urunler.csv"; a.click();
   }
 

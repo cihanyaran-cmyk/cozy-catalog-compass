@@ -33,8 +33,14 @@ export function dailySeries(rows: { date: string; total: number }[], days: numbe
   });
 }
 
+export function csvCell(v: string | number | null | undefined) {
+  let t = String(v ?? "");
+  if (typeof v !== "number" && /^[=+\-@\t\r]/.test(t)) t = "'" + t;
+  return `"${t.replace(/"/g, '""')}"`;
+}
+
 export function downloadCsv(name: string, head: string[], rows: (string | number | null | undefined)[][]) {
-  const lines = rows.map((r) => r.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(";"));
+  const lines = rows.map((r) => r.map(csvCell).join(";"));
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob(["\uFEFF" + [head.join(";"), ...lines].join("\n")], { type: "text/csv" }));
   a.download = name; a.click();

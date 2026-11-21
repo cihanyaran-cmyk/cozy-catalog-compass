@@ -57,6 +57,13 @@
       "when": 1795261894769,
       "tag": "0007_fix_sales_update_policy",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795263018532,
+      "tag": "0008_harden_roles_balances",
+      "breakpoints": true
     }
   ]
 }
