@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -118,7 +118,7 @@ function Customers() {
             {rows.length === 0 && <TableRow><TableCell colSpan={7} className="py-10 text-center text-muted-foreground">{list.isLoading ? "Yükleniyor…" : "Kayıt bulunamadı."}</TableCell></TableRow>}
             {rows.map((c) => (
               <TableRow key={c.id}>
-                <TableCell className="font-medium">{c.full_name}</TableCell>
+                <TableCell className="font-medium"><Link to="/cari/$id" params={{ id: c.id }} className="hover:underline">{c.full_name}</Link></TableCell>
                 <TableCell>{c.phone}</TableCell>
                 <TableCell className="hidden md:table-cell">{c.city}</TableCell>
                 <TableCell className="hidden md:table-cell">{groupName(c.group_id)}</TableCell>

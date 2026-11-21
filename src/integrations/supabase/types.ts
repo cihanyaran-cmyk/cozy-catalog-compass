@@ -104,6 +104,64 @@ export type Database = {
         }
         Relationships: []
       }
+      customer_ledger: {
+        Row: {
+          amount: number
+          created_at: string
+          created_by: string | null
+          customer_id: string
+          description: string | null
+          entry_type: string
+          id: string
+          payment_id: string | null
+          sale_id: string | null
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          created_by?: string | null
+          customer_id: string
+          description?: string | null
+          entry_type: string
+          id?: string
+          payment_id?: string | null
+          sale_id?: string | null
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          created_by?: string | null
+          customer_id?: string
+          description?: string | null
+          entry_type?: string
+          id?: string
+          payment_id?: string | null
+          sale_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customer_ledger_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "customer_ledger_payment_id_fkey"
+            columns: ["payment_id"]
+            isOneToOne: false
+            referencedRelation: "payments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "customer_ledger_sale_id_fkey"
+            columns: ["sale_id"]
+            isOneToOne: false
+            referencedRelation: "sales"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       customers: {
         Row: {
           address: string | null
@@ -163,6 +221,54 @@ export type Database = {
             columns: ["group_id"]
             isOneToOne: false
             referencedRelation: "customer_groups"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      payments: {
+        Row: {
+          amount: number
+          created_at: string
+          created_by: string | null
+          customer_id: string
+          id: string
+          method: string
+          note: string | null
+          sale_id: string | null
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          created_by?: string | null
+          customer_id: string
+          id?: string
+          method: string
+          note?: string | null
+          sale_id?: string | null
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          created_by?: string | null
+          customer_id?: string
+          id?: string
+          method?: string
+          note?: string | null
+          sale_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payments_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payments_sale_id_fkey"
+            columns: ["sale_id"]
+            isOneToOne: false
+            referencedRelation: "sales"
             referencedColumns: ["id"]
           },
         ]
@@ -321,6 +427,148 @@ export type Database = {
             columns: ["branch_id"]
             isOneToOne: false
             referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sale_items: {
+        Row: {
+          description: string | null
+          discount_pct: number
+          id: string
+          line_total: number
+          product_id: string
+          quantity: number
+          sale_id: string
+          unit_price: number
+          vat_rate: number
+        }
+        Insert: {
+          description?: string | null
+          discount_pct?: number
+          id?: string
+          line_total?: number
+          product_id: string
+          quantity?: number
+          sale_id: string
+          unit_price?: number
+          vat_rate?: number
+        }
+        Update: {
+          description?: string | null
+          discount_pct?: number
+          id?: string
+          line_total?: number
+          product_id?: string
+          quantity?: number
+          sale_id?: string
+          unit_price?: number
+          vat_rate?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sale_items_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sale_items_sale_id_fkey"
+            columns: ["sale_id"]
+            isOneToOne: false
+            referencedRelation: "sales"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sales: {
+        Row: {
+          assembly_fee: number
+          branch_id: string | null
+          confirmed_at: string | null
+          created_at: string
+          created_by: string | null
+          customer_id: string | null
+          delivery_date: string | null
+          discount: number
+          doc_no: number
+          doc_type: string
+          due_date: string | null
+          id: string
+          notes: string | null
+          paid: number
+          sale_kind: string
+          shipping_fee: number
+          status: string
+          subtotal: number
+          total: number
+          warehouse_id: string | null
+        }
+        Insert: {
+          assembly_fee?: number
+          branch_id?: string | null
+          confirmed_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          customer_id?: string | null
+          delivery_date?: string | null
+          discount?: number
+          doc_no?: number
+          doc_type?: string
+          due_date?: string | null
+          id?: string
+          notes?: string | null
+          paid?: number
+          sale_kind?: string
+          shipping_fee?: number
+          status?: string
+          subtotal?: number
+          total?: number
+          warehouse_id?: string | null
+        }
+        Update: {
+          assembly_fee?: number
+          branch_id?: string | null
+          confirmed_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          customer_id?: string | null
+          delivery_date?: string | null
+          discount?: number
+          doc_no?: number
+          doc_type?: string
+          due_date?: string | null
+          id?: string
+          notes?: string | null
+          paid?: number
+          sale_kind?: string
+          shipping_fee?: number
+          status?: string
+          subtotal?: number
+          total?: number
+          warehouse_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sales_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sales_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sales_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "warehouses"
             referencedColumns: ["id"]
           },
         ]
@@ -510,6 +758,7 @@ export type Database = {
         Args: { _roles: Database["public"]["Enums"]["app_role"][] }
         Returns: boolean
       }
+      confirm_sale: { Args: { _as?: string; _id: string }; Returns: undefined }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -518,6 +767,7 @@ export type Database = {
         Returns: boolean
       }
       is_staff: { Args: { _user_id: string }; Returns: boolean }
+      recalc_sale: { Args: { _id: string }; Returns: undefined }
       transfer_stock: {
         Args: {
           _from: string

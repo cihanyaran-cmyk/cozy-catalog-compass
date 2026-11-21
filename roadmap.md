@@ -17,7 +17,7 @@ Proje çok büyük olduğu için tek seferde değil, birbirine bağlı çalışa
 - Takım ürünler (koltuk takımı vb.) ve parça bazlı stok
 - Depolar ve depo bazlı stok
 
-## Aşama 3 — Satış ve cari
+## Aşama 3 — Satış ve cari ✅
 - Hızlı satış ekranı, teklif, sipariş, siparişten satışa dönüşüm
 - İndirim, parçalı/vadeli ödeme, kapora ve kalan ödeme
 - Satışta otomatik: stok düşümü + müşteri cari borcu

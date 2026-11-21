@@ -1,0 +1,55 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { Plus } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { PageHeader } from "@/components/app/PageHeader";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { formatTL, formatDate } from "@/lib/format";
+import { DOC_LABELS } from "@/lib/sales";
+
+export const Route = createFileRoute("/_app/satislar/")({
+  head: () => ({ meta: [
+    { title: "Satışlar — CA MAĞAZA TAKİP" },
+    { name: "description", content: "Teklif, sipariş ve satış belgeleri." },
+    { property: "og:title", content: "Satışlar — CA MAĞAZA TAKİP" },
+    { property: "og:description", content: "Teklif, sipariş ve satış belgeleri." },
+  ] }),
+  component: SalesList,
+});
+
+function SalesList() {
+  const [type, setType] = useState("all");
+  const [q, setQ] = useState("");
+  const list = useQuery({ queryKey: ["sales"], queryFn: async () => (await supabase.from("sales").select("*, customers(full_name)").order("created_at", { ascending: false }).limit(500)).data ?? [] });
+  const term = q.trim().toLocaleLowerCase("tr");
+  const rows = (list.data ?? []).filter((s) => (type === "all" || s.doc_type === type) &&
+    (!term || String(s.doc_no).includes(term) || (s.customers?.full_name ?? "").toLocaleLowerCase("tr").includes(term)));
+  return (
+    <div>
+      <PageHeader title="Satışlar" description={`${rows.length} belge`} actions={<Button asChild><Link to="/satislar/yeni"><Plus />Yeni Satış</Link></Button>} />
+      <div className="mb-4 flex flex-wrap gap-3">
+        <Tabs value={type} onValueChange={setType}><TabsList><TabsTrigger value="all">Tümü</TabsTrigger><TabsTrigger value="quote">Teklifler</TabsTrigger><TabsTrigger value="order">Siparişler</TabsTrigger><TabsTrigger value="sale">Satışlar</TabsTrigger></TabsList></Tabs>
+        <Input className="max-w-xs" placeholder="Belge no veya müşteri" value={q} onChange={(e) => setQ(e.target.value)} />
+      </div>
+      <div className="rounded-lg border bg-card"><Table>
+        <TableHeader><TableRow><TableHead>No</TableHead><TableHead>Tarih</TableHead><TableHead>Tür</TableHead><TableHead>Müşteri</TableHead><TableHead className="text-right">Tutar</TableHead><TableHead className="text-right">Kalan</TableHead></TableRow></TableHeader>
+        <TableBody>
+          {rows.length === 0 && <TableRow><TableCell colSpan={6} className="py-10 text-center text-muted-foreground">{list.isLoading ? "Yükleniyor…" : "Belge yok."}</TableCell></TableRow>}
+          {rows.map((s) => { const rem = Number(s.total) - Number(s.paid); return (
+            <TableRow key={s.id} className="cursor-pointer">
+              <TableCell><Link to="/satislar/$id" params={{ id: s.id }} className="font-mono font-medium text-primary hover:underline">#{s.doc_no}</Link></TableCell>
+              <TableCell className="text-muted-foreground">{formatDate(s.created_at)}</TableCell>
+              <TableCell><Badge variant={s.doc_type === "sale" ? "default" : "secondary"}>{DOC_LABELS[s.doc_type]}</Badge></TableCell>
+              <TableCell>{s.customers?.full_name}</TableCell>
+              <TableCell className="text-right">{formatTL(s.total)}</TableCell>
+              <TableCell className={`text-right ${s.doc_type !== "quote" && rem > 0 ? "text-destructive" : "text-muted-foreground"}`}>{s.doc_type === "quote" ? "—" : formatTL(rem)}</TableCell>
+            </TableRow>); })}
+        </TableBody></Table></div>
+    </div>
+  );
+}

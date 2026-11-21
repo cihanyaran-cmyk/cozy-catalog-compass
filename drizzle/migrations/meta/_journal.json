@@ -15,6 +15,13 @@
       "when": 1795259060092,
       "tag": "0001_products_stock",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795259379441,
+      "tag": "0002_sales_ledger",
+      "breakpoints": true
     }
   ]
 }

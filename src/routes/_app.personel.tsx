@@ -20,7 +20,7 @@ export const Route = createFileRoute("/_app/personel")({
 
 const ROLES = Object.keys(ROLE_LABELS) as AppRole[];
 const ACTIONS: Record<string, string> = { INSERT: "Ekledi", UPDATE: "Güncelledi", DELETE: "Sildi" };
-const TABLES: Record<string, string> = { customers: "Müşteri", branches: "Şube", products: "Ürün", suppliers: "Tedarikçi", warehouses: "Depo" };
+const TABLES: Record<string, string> = { customers: "Müşteri", branches: "Şube", products: "Ürün", suppliers: "Tedarikçi", warehouses: "Depo", sales: "Belge", payments: "Tahsilat" };
 
 function Staff() {
   const { session } = useAuth();

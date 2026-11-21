@@ -1,0 +1,167 @@
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { toast } from "sonner";
+import { X, Plus } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { PageHeader } from "@/components/app/PageHeader";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { formatTL } from "@/lib/format";
+import { lineTotal, saleTotals, METHOD_LABELS, type DraftItem } from "@/lib/sales";
+
+export const Route = createFileRoute("/_app/satislar/yeni")({
+  head: () => ({ meta: [
+    { title: "Yeni Satış — CA MAĞAZA TAKİP" },
+    { name: "description", content: "Hızlı satış, teklif ve sipariş oluşturma." },
+    { property: "og:title", content: "Yeni Satış — CA MAĞAZA TAKİP" },
+    { property: "og:description", content: "Hızlı satış ekranı." },
+  ] }),
+  component: NewSale,
+});
+
+type Pay = { method: "cash" | "card" | "transfer"; amount: string };
+
+function NewSale() {
+  const nav = useNavigate();
+  const customers = useQuery({ queryKey: ["customers"], queryFn: async () => (await supabase.from("customers").select("*").order("full_name")).data ?? [] });
+  const products = useQuery({ queryKey: ["products"], queryFn: async () => (await supabase.from("products").select("*").eq("active", true).order("name")).data ?? [] });
+  const whs = useQuery({ queryKey: ["warehouses"], queryFn: async () => (await supabase.from("warehouses").select("*").order("created_at")).data ?? [] });
+
+  const [customer, setCustomer] = useState("");
+  const [warehouse, setWarehouse] = useState("");
+  const [kind, setKind] = useState("retail");
+  const [items, setItems] = useState<DraftItem[]>([]);
+  const [pick, setPick] = useState("");
+  const [scan, setScan] = useState("");
+  const [discount, setDiscount] = useState("0");
+  const [shipping, setShipping] = useState("0");
+  const [assembly, setAssembly] = useState("0");
+  const [delivery, setDelivery] = useState("");
+  const [due, setDue] = useState("");
+  const [notes, setNotes] = useState("");
+  const [pays, setPays] = useState<Pay[]>([]);
+  const [busy, setBusy] = useState(false);
+
+  const wh = warehouse || whs.data?.[0]?.id || "";
+  const t = saleTotals(items, Number(discount), Number(shipping), Number(assembly));
+  const paid = pays.reduce((a, p) => a + Number(p.amount || 0), 0);
+  const pName = (id: string) => products.data?.find((p) => p.id === id)?.name ?? "";
+
+  function addProduct(id: string) {
+    const p = products.data?.find((x) => x.id === id);
+    if (!p) return;
+    const ex = items.findIndex((i) => i.product_id === id);
+    if (ex >= 0) setItems(items.map((i, j) => (j === ex ? { ...i, quantity: i.quantity + 1 } : i)));
+    else setItems([...items, { product_id: id, quantity: 1, unit_price: Number(p.sale_price), discount_pct: 0, vat_rate: Number(p.vat_rate), description: [p.color, p.fabric, p.dimensions].filter(Boolean).join(" · ") }]);
+  }
+  const upd = (i: number, patch: Partial<DraftItem>) => setItems(items.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+
+  async function save(as: "quote" | "order" | "sale") {
+    if (!customer) return toast.error("Müşteri seçin.");
+    if (!items.length) return toast.error("En az bir ürün ekleyin.");
+    if (as !== "quote" && paid > t.total + 0.001) return toast.error("Ödeme toplamı belge tutarını aşamaz.");
+    setBusy(true);
+    try {
+      const h = await supabase.from("sales").insert({ customer_id: customer, warehouse_id: wh || null, sale_kind: kind, doc_type: "quote",
+        discount: Number(discount), shipping_fee: Number(shipping), assembly_fee: Number(assembly),
+        delivery_date: delivery || null, due_date: due || null, notes }).select("id").single();
+      if (h.error) throw h.error;
+      const id = h.data.id;
+      const r = await supabase.from("sale_items").insert(items.map((i) => ({ ...i, sale_id: id }))); if (r.error) throw r.error;
+      if (as !== "quote") {
+        const c = await supabase.rpc("confirm_sale", { _id: id, _as: as }); if (c.error) throw c.error;
+        const valid = pays.filter((p) => Number(p.amount) > 0);
+        if (valid.length) {
+          const pr = await supabase.from("payments").insert(valid.map((p) => ({ customer_id: customer, sale_id: id, method: p.method, amount: Number(p.amount), note: as === "order" ? "Kapora" : null })));
+          if (pr.error) throw pr.error;
+        }
+      }
+      toast.success(as === "quote" ? "Teklif kaydedildi" : as === "order" ? "Sipariş oluşturuldu" : "Satış tamamlandı");
+      nav({ to: "/satislar/$id", params: { id } });
+    } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
+  }
+
+  return (
+    <div>
+      <PageHeader title="Hızlı Satış" description="Teklif, sipariş veya peşin satış oluşturun." />
+      <div className="grid gap-6 xl:grid-cols-[1fr_380px]">
+        <div className="space-y-6">
+          <div className="grid gap-4 rounded-lg border bg-card p-5 sm:grid-cols-3">
+            <div className="space-y-2 sm:col-span-2"><Label>Müşteri *</Label>
+              <Select value={customer} onValueChange={setCustomer}><SelectTrigger><SelectValue placeholder="Müşteri seçin" /></SelectTrigger>
+                <SelectContent>{customers.data?.map((c) => <SelectItem key={c.id} value={c.id}>{c.full_name}{c.phone ? ` — ${c.phone}` : ""}</SelectItem>)}</SelectContent></Select></div>
+            <div className="space-y-2"><Label>Satış türü</Label>
+              <Select value={kind} onValueChange={setKind}><SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent><SelectItem value="retail">Perakende</SelectItem><SelectItem value="wholesale">Toptan</SelectItem></SelectContent></Select></div>
+            <div className="space-y-2"><Label>Çıkış deposu</Label>
+              <Select value={wh} onValueChange={setWarehouse}><SelectTrigger><SelectValue placeholder="Depo" /></SelectTrigger>
+                <SelectContent>{whs.data?.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}</SelectContent></Select></div>
+            <div className="space-y-2"><Label>Teslim tarihi</Label><Input type="date" value={delivery} onChange={(e) => setDelivery(e.target.value)} /></div>
+            <div className="space-y-2"><Label>Vade tarihi</Label><Input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></div>
+          </div>
+
+          <div className="rounded-lg border bg-card p-5">
+            <div className="mb-4 flex flex-wrap gap-2">
+              <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); const p = products.data?.find((x) => x.barcode === scan.trim() || x.code === scan.trim()); if (p) { addProduct(p.id); setScan(""); } else toast.error("Ürün bulunamadı"); }}>
+                <Input className="w-48" placeholder="Barkod / kod okut" value={scan} onChange={(e) => setScan(e.target.value)} />
+              </form>
+              <Select value={pick} onValueChange={(v) => { addProduct(v); setPick(""); }}><SelectTrigger className="min-w-64 flex-1"><SelectValue placeholder="Ürün ekle" /></SelectTrigger>
+                <SelectContent>{products.data?.map((p) => <SelectItem key={p.id} value={p.id}>{p.code} — {p.name} ({formatTL(p.sale_price)})</SelectItem>)}</SelectContent></Select>
+            </div>
+            {items.length === 0 ? <p className="py-6 text-center text-sm text-muted-foreground">Henüz ürün eklenmedi.</p> : (
+              <div className="space-y-3">
+                {items.map((it, i) => (
+                  <div key={it.product_id} className="grid items-end gap-2 rounded-md border p-3 sm:grid-cols-[2fr_70px_120px_80px_110px_auto]">
+                    <div><div className="font-medium">{pName(it.product_id)}</div>
+                      <Input className="mt-1 h-8 text-xs" placeholder="Renk / kumaş / özel ölçü notu" value={it.description ?? ""} onChange={(e) => upd(i, { description: e.target.value })} /></div>
+                    <div><Label className="text-xs">Adet</Label><Input type="number" min="1" value={it.quantity} onChange={(e) => upd(i, { quantity: Math.max(1, Number(e.target.value)) })} /></div>
+                    <div><Label className="text-xs">Birim ₺</Label><Input type="number" step="0.01" value={it.unit_price} onChange={(e) => upd(i, { unit_price: Number(e.target.value) })} /></div>
+                    <div><Label className="text-xs">İnd. %</Label><Input type="number" min="0" max="100" value={it.discount_pct} onChange={(e) => upd(i, { discount_pct: Number(e.target.value) })} /></div>
+                    <div className="text-right font-medium">{formatTL(lineTotal(it))}</div>
+                    <Button size="icon" variant="ghost" aria-label="Kaldır" onClick={() => setItems(items.filter((_, j) => j !== i))}><X /></Button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="rounded-lg border bg-card p-5"><Label>Notlar / sözleşme maddeleri</Label><Textarea className="mt-2" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} /></div>
+        </div>
+
+        <div className="space-y-4">
+          <div className="space-y-3 rounded-lg border bg-card p-5">
+            <div className="flex justify-between text-sm"><span>Ara toplam</span><span>{formatTL(t.subtotal)}</span></div>
+            {[["Genel indirim ₺", discount, setDiscount], ["Nakliye ücreti ₺", shipping, setShipping], ["Montaj ücreti ₺", assembly, setAssembly]].map(([l, v, s]) => (
+              <div key={l as string} className="flex items-center justify-between gap-3 text-sm"><span>{l as string}</span>
+                <Input className="h-8 w-32 text-right" type="number" min="0" step="0.01" value={v as string} onChange={(e) => (s as (x: string) => void)(e.target.value)} /></div>
+            ))}
+            <div className="flex justify-between text-xs text-muted-foreground"><span>İçindeki KDV</span><span>{formatTL(t.vat)}</span></div>
+            <div className="flex justify-between border-t pt-3 font-display text-2xl font-semibold"><span>Toplam</span><span>{formatTL(t.total)}</span></div>
+          </div>
+          <div className="space-y-3 rounded-lg border bg-card p-5">
+            <div className="flex items-center justify-between"><Label>Ödeme / kapora</Label>
+              <Button size="sm" variant="outline" onClick={() => setPays([...pays, { method: "cash", amount: String(Math.max(0, t.total - paid)) }])}><Plus />Ekle</Button></div>
+            {pays.map((p, i) => (
+              <div key={i} className="flex gap-2">
+                <Select value={p.method} onValueChange={(v) => setPays(pays.map((x, j) => j === i ? { ...x, method: v as Pay["method"] } : x))}><SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
+                  <SelectContent>{Object.entries(METHOD_LABELS).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}</SelectContent></Select>
+                <Input type="number" min="0" step="0.01" value={p.amount} onChange={(e) => setPays(pays.map((x, j) => j === i ? { ...x, amount: e.target.value } : x))} />
+                <Button size="icon" variant="ghost" aria-label="Kaldır" onClick={() => setPays(pays.filter((_, j) => j !== i))}><X /></Button>
+              </div>
+            ))}
+            <div className="flex justify-between text-sm"><span>Kalan (cari hesaba)</span><span className="font-medium">{formatTL(Math.max(0, t.total - paid))}</span></div>
+          </div>
+          <div className="grid gap-2">
+            <Button size="lg" disabled={busy} onClick={() => save("sale")}>Satışı tamamla</Button>
+            <Button variant="secondary" disabled={busy} onClick={() => save("order")}>Sipariş olarak kaydet</Button>
+            <Button variant="outline" disabled={busy} onClick={() => save("quote")}>Teklif olarak kaydet</Button>
+            <p className="text-xs text-muted-foreground">Satış ve siparişte stok düşer ve kalan tutar müşterinin cari hesabına borç yazılır. Teklif stok ve cariyi etkilemez.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

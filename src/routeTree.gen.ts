@@ -19,6 +19,10 @@ import { Route as AppStokRouteImport } from './routes/_app.stok'
 import { Route as AppSubelerRouteImport } from './routes/_app.subeler'
 import { Route as AppTedarikcilerRouteImport } from './routes/_app.tedarikciler'
 import { Route as AppUrunlerRouteImport } from './routes/_app.urunler'
+import { Route as AppCariIdRouteImport } from './routes/_app.cari.$id'
+import { Route as AppSatislarIndexRouteImport } from './routes/_app.satislar.index'
+import { Route as AppSatislarIdRouteImport } from './routes/_app.satislar.$id'
+import { Route as AppSatislarYeniRouteImport } from './routes/_app.satislar.yeni'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -69,6 +73,26 @@ const AppUrunlerRoute = AppUrunlerRouteImport.update({
   path: '/urunler',
   getParentRoute: () => AppRoute,
 } as any)
+const AppCariIdRoute = AppCariIdRouteImport.update({
+  id: '/cari/$id',
+  path: '/cari/$id',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSatislarIndexRoute = AppSatislarIndexRouteImport.update({
+  id: '/satislar/',
+  path: '/satislar/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSatislarIdRoute = AppSatislarIdRouteImport.update({
+  id: '/satislar/$id',
+  path: '/satislar/$id',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSatislarYeniRoute = AppSatislarYeniRouteImport.update({
+  id: '/satislar/yeni',
+  path: '/satislar/yeni',
+  getParentRoute: () => AppRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -80,6 +104,10 @@ export interface FileRoutesByFullPath {
   '/subeler': typeof AppSubelerRoute
   '/tedarikciler': typeof AppTedarikcilerRoute
   '/urunler': typeof AppUrunlerRoute
+  '/cari/$id': typeof AppCariIdRoute
+  '/satislar/$id': typeof AppSatislarIdRoute
+  '/satislar/yeni': typeof AppSatislarYeniRoute
+  '/satislar/': typeof AppSatislarIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -91,6 +119,10 @@ export interface FileRoutesByTo {
   '/subeler': typeof AppSubelerRoute
   '/tedarikciler': typeof AppTedarikcilerRoute
   '/urunler': typeof AppUrunlerRoute
+  '/cari/$id': typeof AppCariIdRoute
+  '/satislar/$id': typeof AppSatislarIdRoute
+  '/satislar/yeni': typeof AppSatislarYeniRoute
+  '/satislar': typeof AppSatislarIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -104,6 +136,10 @@ export interface FileRoutesById {
   '/_app/subeler': typeof AppSubelerRoute
   '/_app/tedarikciler': typeof AppTedarikcilerRoute
   '/_app/urunler': typeof AppUrunlerRoute
+  '/_app/cari/$id': typeof AppCariIdRoute
+  '/_app/satislar/$id': typeof AppSatislarIdRoute
+  '/_app/satislar/yeni': typeof AppSatislarYeniRoute
+  '/_app/satislar/': typeof AppSatislarIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -117,6 +153,10 @@ export interface FileRouteTypes {
     | '/subeler'
     | '/tedarikciler'
     | '/urunler'
+    | '/cari/$id'
+    | '/satislar/$id'
+    | '/satislar/yeni'
+    | '/satislar/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -128,6 +168,10 @@ export interface FileRouteTypes {
     | '/subeler'
     | '/tedarikciler'
     | '/urunler'
+    | '/cari/$id'
+    | '/satislar/$id'
+    | '/satislar/yeni'
+    | '/satislar'
   id:
     | '__root__'
     | '/'
@@ -140,6 +184,10 @@ export interface FileRouteTypes {
     | '/_app/subeler'
     | '/_app/tedarikciler'
     | '/_app/urunler'
+    | '/_app/cari/$id'
+    | '/_app/satislar/$id'
+    | '/_app/satislar/yeni'
+    | '/_app/satislar/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -220,6 +268,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppUrunlerRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/cari/$id': {
+      id: '/_app/cari/$id'
+      path: '/cari/$id'
+      fullPath: '/cari/$id'
+      preLoaderRoute: typeof AppCariIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/satislar/': {
+      id: '/_app/satislar/'
+      path: '/satislar'
+      fullPath: '/satislar/'
+      preLoaderRoute: typeof AppSatislarIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/satislar/$id': {
+      id: '/_app/satislar/$id'
+      path: '/satislar/$id'
+      fullPath: '/satislar/$id'
+      preLoaderRoute: typeof AppSatislarIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/satislar/yeni': {
+      id: '/_app/satislar/yeni'
+      path: '/satislar/yeni'
+      fullPath: '/satislar/yeni'
+      preLoaderRoute: typeof AppSatislarYeniRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
@@ -231,6 +307,10 @@ interface AppRouteChildren {
   AppSubelerRoute: typeof AppSubelerRoute
   AppTedarikcilerRoute: typeof AppTedarikcilerRoute
   AppUrunlerRoute: typeof AppUrunlerRoute
+  AppCariIdRoute: typeof AppCariIdRoute
+  AppSatislarIdRoute: typeof AppSatislarIdRoute
+  AppSatislarYeniRoute: typeof AppSatislarYeniRoute
+  AppSatislarIndexRoute: typeof AppSatislarIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -241,6 +321,10 @@ const AppRouteChildren: AppRouteChildren = {
   AppSubelerRoute: AppSubelerRoute,
   AppTedarikcilerRoute: AppTedarikcilerRoute,
   AppUrunlerRoute: AppUrunlerRoute,
+  AppCariIdRoute: AppCariIdRoute,
+  AppSatislarIdRoute: AppSatislarIdRoute,
+  AppSatislarYeniRoute: AppSatislarYeniRoute,
+  AppSatislarIndexRoute: AppSatislarIndexRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

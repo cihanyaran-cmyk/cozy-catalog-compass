@@ -1,0 +1,110 @@
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { Printer, Trash2 } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { PaymentForm } from "@/components/app/PaymentForm";
+import { formatTL, formatDate, formatDateTime } from "@/lib/format";
+import { DOC_LABELS, METHOD_LABELS } from "@/lib/sales";
+
+export const Route = createFileRoute("/_app/satislar/$id")({
+  head: () => ({ meta: [
+    { title: "Belge Detayı — CA MAĞAZA TAKİP" },
+    { name: "description", content: "Satış belgesi, tahsilatlar ve çıktı." },
+    { property: "og:title", content: "Belge Detayı — CA MAĞAZA TAKİP" },
+    { property: "og:description", content: "Satış belgesi detayı." },
+  ] }),
+  component: SaleDetail,
+});
+
+function SaleDetail() {
+  const { id } = Route.useParams();
+  const qc = useQueryClient();
+  const nav = useNavigate();
+  const sale = useQuery({ queryKey: ["sale", id], queryFn: async () => {
+    const { data, error } = await supabase.from("sales").select("*, customers(*), warehouses(name)").eq("id", id).single();
+    if (error) throw error; return data;
+  } });
+  const items = useQuery({ queryKey: ["sale-items", id], queryFn: async () => (await supabase.from("sale_items").select("*, products(code,name)").eq("sale_id", id)).data ?? [] });
+  const pays = useQuery({ queryKey: ["sale-pays", id], queryFn: async () => (await supabase.from("payments").select("*").eq("sale_id", id).order("created_at")).data ?? [] });
+  const s = sale.data;
+  if (!s) return <p className="text-muted-foreground">{sale.isError ? "Belge bulunamadı." : "Yükleniyor…"}</p>;
+  const rem = Number(s.total) - Number(s.paid);
+
+  async function confirm(as: "order" | "sale") {
+    const { error } = await supabase.rpc("confirm_sale", { _id: id, _as: as });
+    if (error) return toast.error(error.message);
+    toast.success(as === "sale" ? "Satışa dönüştürüldü" : "Siparişe dönüştürüldü");
+    qc.invalidateQueries();
+  }
+  async function remove() {
+    if (!confirm_("Teklif silinsin mi?")) return;
+    const { error } = await supabase.from("sales").delete().eq("id", id);
+    if (error) return toast.error(error.message);
+    nav({ to: "/satislar" });
+  }
+
+  return (
+    <div className="mx-auto max-w-4xl">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 print:hidden">
+        <Link to="/satislar" className="text-sm text-muted-foreground hover:text-foreground">← Satışlar</Link>
+        <div className="flex flex-wrap gap-2">
+          {s.doc_type === "quote" && <><Button variant="secondary" onClick={() => confirm("order")}>Siparişe dönüştür</Button><Button onClick={() => confirm("sale")}>Satışa dönüştür</Button>
+            <Button variant="ghost" size="icon" aria-label="Sil" onClick={remove}><Trash2 /></Button></>}
+          {s.doc_type === "order" && <Button onClick={() => confirm("sale")}>Satışa dönüştür</Button>}
+          <Button variant="outline" onClick={() => window.print()}><Printer />Yazdır</Button>
+        </div>
+      </div>
+
+      <div className="rounded-lg border bg-card p-6 print:border-0 print:p-0">
+        <div className="flex flex-wrap items-start justify-between gap-4 border-b pb-4">
+          <div><div className="font-display text-xl font-semibold">CA MAĞAZA TAKİP</div>
+            <div className="text-sm text-muted-foreground">{s.sale_kind === "wholesale" ? "Toptan" : "Perakende"} · {s.warehouses?.name}</div></div>
+          <div className="text-right"><Badge>{DOC_LABELS[s.doc_type]}</Badge>
+            <div className="mt-1 font-mono text-lg">#{s.doc_no}</div><div className="text-sm text-muted-foreground">{formatDateTime(s.created_at)}</div></div>
+        </div>
+        <div className="grid gap-4 py-4 text-sm sm:grid-cols-2">
+          <div><div className="text-muted-foreground">Müşteri</div>
+            <Link to="/cari/$id" params={{ id: s.customer_id! }} className="font-medium hover:underline">{s.customers?.full_name}</Link>
+            <div>{s.customers?.phone}</div><div className="text-muted-foreground">{s.customers?.address}</div></div>
+          <div className="sm:text-right">
+            {s.delivery_date && <div>Teslim tarihi: <b>{formatDate(s.delivery_date)}</b></div>}
+            {s.due_date && <div>Vade: <b>{formatDate(s.due_date)}</b></div>}
+          </div>
+        </div>
+        <Table>
+          <TableHeader><TableRow><TableHead>Ürün</TableHead><TableHead className="text-right">Adet</TableHead><TableHead className="text-right">Birim</TableHead><TableHead className="text-right">İnd.</TableHead><TableHead className="text-right">Tutar</TableHead></TableRow></TableHeader>
+          <TableBody>{items.data?.map((i) => (
+            <TableRow key={i.id}><TableCell><div className="font-medium">{i.products?.name}</div><div className="text-xs text-muted-foreground">{i.products?.code}{i.description ? ` · ${i.description}` : ""}</div></TableCell>
+              <TableCell className="text-right">{i.quantity}</TableCell><TableCell className="text-right">{formatTL(i.unit_price)}</TableCell>
+              <TableCell className="text-right">{Number(i.discount_pct) ? `%${i.discount_pct}` : "—"}</TableCell><TableCell className="text-right">{formatTL(i.line_total)}</TableCell></TableRow>))}
+          </TableBody>
+        </Table>
+        <div className="ml-auto mt-4 max-w-xs space-y-1 text-sm">
+          <Row l="Ara toplam" v={s.subtotal} />
+          {Number(s.discount) > 0 && <Row l="İndirim" v={-Number(s.discount)} />}
+          {Number(s.shipping_fee) > 0 && <Row l="Nakliye" v={s.shipping_fee} />}
+          {Number(s.assembly_fee) > 0 && <Row l="Montaj" v={s.assembly_fee} />}
+          <div className="flex justify-between border-t pt-2 text-lg font-semibold"><span>Toplam</span><span>{formatTL(s.total)}</span></div>
+          {s.doc_type !== "quote" && <><Row l="Ödenen" v={s.paid} /><div className={`flex justify-between font-medium ${rem > 0 ? "text-destructive" : ""}`}><span>Kalan</span><span>{formatTL(rem)}</span></div></>}
+        </div>
+        {s.notes && <p className="mt-6 whitespace-pre-wrap border-t pt-4 text-sm">{s.notes}</p>}
+        <div className="mt-12 hidden grid-cols-2 gap-8 text-center text-sm print:grid"><div className="border-t pt-2">Satıcı</div><div className="border-t pt-2">Müşteri</div></div>
+      </div>
+
+      {s.doc_type !== "quote" && (
+        <div className="mt-6 space-y-3 rounded-lg border bg-card p-5 print:hidden">
+          <h2 className="font-display text-lg font-semibold">Tahsilatlar</h2>
+          {pays.data?.map((p) => <div key={p.id} className="flex justify-between text-sm"><span>{formatDateTime(p.created_at)} · {METHOD_LABELS[p.method]}{p.note ? ` · ${p.note}` : ""}</span><span>{formatTL(p.amount)}</span></div>)}
+          {rem > 0 && <PaymentForm customerId={s.customer_id!} saleId={id} suggested={rem} />}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const confirm_ = (m: string) => window.confirm(m);
+function Row({ l, v }: { l: string; v: number | string }) { return <div className="flex justify-between"><span className="text-muted-foreground">{l}</span><span>{formatTL(v)}</span></div>; }

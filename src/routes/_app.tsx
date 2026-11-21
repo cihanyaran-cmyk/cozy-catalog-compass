@@ -1,6 +1,6 @@
 import { createFileRoute, Link, Navigate, Outlet, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Armchair, LayoutDashboard, Users, UserCog, Building2, Package, Warehouse, Truck, LogOut, Moon, Sun, Search, Menu } from "lucide-react";
+import { Armchair, LayoutDashboard, Users, UserCog, Building2, Package, ShoppingCart, Warehouse, Truck, LogOut, Moon, Sun, Search, Menu } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { ROLE_LABELS } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ export const Route = createFileRoute("/_app")({ component: AppLayout });
 
 const NAV = [
   { to: "/panel", label: "Ana Panel", icon: LayoutDashboard, admin: false },
+  { to: "/satislar", label: "Satışlar", icon: ShoppingCart, admin: false },
   { to: "/musteriler", label: "Müşteriler", icon: Users, admin: false },
   { to: "/urunler", label: "Ürünler", icon: Package, admin: false },
   { to: "/stok", label: "Depo & Stok", icon: Warehouse, admin: false },
@@ -37,7 +38,7 @@ function AppLayout() {
 
   return (
     <div className="flex min-h-screen bg-background">
-      <aside className={`fixed inset-y-0 left-0 z-40 w-64 bg-sidebar text-sidebar-foreground transition-transform lg:translate-x-0 ${open ? "translate-x-0" : "-translate-x-full"}`}>
+      <aside className={`print:hidden fixed inset-y-0 left-0 z-40 w-64 bg-sidebar text-sidebar-foreground transition-transform lg:translate-x-0 ${open ? "translate-x-0" : "-translate-x-full"}`}>
         <div className="flex h-16 items-center gap-2 border-b border-sidebar-border px-5">
           <Armchair className="h-6 w-6 text-sidebar-primary" />
           <span className="font-display font-semibold text-sidebar-accent-foreground">CA MAĞAZA TAKİP</span>
@@ -53,8 +54,8 @@ function AppLayout() {
         </nav>
       </aside>
       {open && <div className="fixed inset-0 z-30 bg-foreground/40 lg:hidden" onClick={() => setOpen(false)} />}
-      <div className="flex min-w-0 flex-1 flex-col lg:pl-64">
-        <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b bg-card/95 px-4 backdrop-blur">
+      <div className="flex min-w-0 flex-1 flex-col lg:pl-64 print:pl-0">
+        <header className="print:hidden sticky top-0 z-20 flex h-16 items-center gap-3 border-b bg-card/95 px-4 backdrop-blur">
           <Button variant="ghost" size="icon" className="lg:hidden" onClick={() => setOpen(true)} aria-label="Menü"><Menu /></Button>
           <form className="relative max-w-md flex-1" onSubmit={(e) => { e.preventDefault(); nav({ to: "/musteriler", search: { q } }); }}>
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -69,7 +70,7 @@ function AppLayout() {
             <Button variant="ghost" size="icon" onClick={signOut} aria-label="Çıkış"><LogOut /></Button>
           </div>
         </header>
-        <main className="flex-1 p-4 md:p-8">
+        <main className="flex-1 p-4 md:p-8 print:p-0">
           {roles.length === 0 ? (
             <div className="mx-auto max-w-md rounded-lg border bg-card p-8 text-center">
               <h2 className="font-display text-xl font-semibold">Yetki bekleniyor</h2>
