@@ -18,6 +18,7 @@ export const Route = createFileRoute("/_app/sayim")({
     { name: "description", content: "Depo sayımı ve sayım farkı raporu." },
     { property: "og:title", content: "Depo Sayımı — CA MAĞAZA TAKİP" },
     { property: "og:description", content: "Depo sayımı ve fark raporu." },
+    { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
   ] }),
   component: Counts,
 });

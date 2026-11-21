@@ -14,6 +14,7 @@ export const Route = createFileRoute("/_app/subeler")({
     { name: "description", content: "Mağaza ve şube tanımları." },
     { property: "og:title", content: "Şubeler — CA MAĞAZA TAKİP" },
     { property: "og:description", content: "Mağaza ve şube tanımları." },
+    { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
   ] }),
   component: Branches,
 });

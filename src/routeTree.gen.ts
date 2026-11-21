@@ -15,6 +15,7 @@ import { Route as GirisRouteImport } from './routes/giris'
 import { Route as IslemRouteImport } from './routes/islem'
 import { Route as AppAlislarRouteImport } from './routes/_app.alislar'
 import { Route as AppBildirimlerRouteImport } from './routes/_app.bildirimler'
+import { Route as AppGelirGiderRouteImport } from './routes/_app.gelir-gider'
 import { Route as AppKasaRouteImport } from './routes/_app.kasa'
 import { Route as AppMusterilerRouteImport } from './routes/_app.musteriler'
 import { Route as AppPanelRouteImport } from './routes/_app.panel'
@@ -27,6 +28,7 @@ import { Route as AppStokRouteImport } from './routes/_app.stok'
 import { Route as AppSubelerRouteImport } from './routes/_app.subeler'
 import { Route as AppTedarikcilerRouteImport } from './routes/_app.tedarikciler'
 import { Route as AppUrunlerRouteImport } from './routes/_app.urunler'
+import { Route as AppVirmanRouteImport } from './routes/_app.virman'
 import { Route as AppCariIdRouteImport } from './routes/_app.cari.$id'
 import { Route as AppSatislarIndexRouteImport } from './routes/_app.satislar.index'
 import { Route as AppSatislarIdRouteImport } from './routes/_app.satislar.$id'
@@ -61,6 +63,11 @@ const AppAlislarRoute = AppAlislarRouteImport.update({
 const AppBildirimlerRoute = AppBildirimlerRouteImport.update({
   id: '/bildirimler',
   path: '/bildirimler',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppGelirGiderRoute = AppGelirGiderRouteImport.update({
+  id: '/gelir-gider',
+  path: '/gelir-gider',
   getParentRoute: () => AppRoute,
 } as any)
 const AppKasaRoute = AppKasaRouteImport.update({
@@ -123,6 +130,11 @@ const AppUrunlerRoute = AppUrunlerRouteImport.update({
   path: '/urunler',
   getParentRoute: () => AppRoute,
 } as any)
+const AppVirmanRoute = AppVirmanRouteImport.update({
+  id: '/virman',
+  path: '/virman',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppCariIdRoute = AppCariIdRouteImport.update({
   id: '/cari/$id',
   path: '/cari/$id',
@@ -160,6 +172,7 @@ export interface FileRoutesByFullPath {
   '/islem': typeof IslemRoute
   '/alislar': typeof AppAlislarRoute
   '/bildirimler': typeof AppBildirimlerRoute
+  '/gelir-gider': typeof AppGelirGiderRoute
   '/kasa': typeof AppKasaRoute
   '/musteriler': typeof AppMusterilerRoute
   '/panel': typeof AppPanelRoute
@@ -172,6 +185,7 @@ export interface FileRoutesByFullPath {
   '/subeler': typeof AppSubelerRoute
   '/tedarikciler': typeof AppTedarikcilerRoute
   '/urunler': typeof AppUrunlerRoute
+  '/virman': typeof AppVirmanRoute
   '/cari/$id': typeof AppCariIdRoute
   '/satislar/$id': typeof AppSatislarIdRoute
   '/satislar/yeni': typeof AppSatislarYeniRoute
@@ -185,6 +199,7 @@ export interface FileRoutesByTo {
   '/islem': typeof IslemRoute
   '/alislar': typeof AppAlislarRoute
   '/bildirimler': typeof AppBildirimlerRoute
+  '/gelir-gider': typeof AppGelirGiderRoute
   '/kasa': typeof AppKasaRoute
   '/musteriler': typeof AppMusterilerRoute
   '/panel': typeof AppPanelRoute
@@ -197,6 +212,7 @@ export interface FileRoutesByTo {
   '/subeler': typeof AppSubelerRoute
   '/tedarikciler': typeof AppTedarikcilerRoute
   '/urunler': typeof AppUrunlerRoute
+  '/virman': typeof AppVirmanRoute
   '/cari/$id': typeof AppCariIdRoute
   '/satislar/$id': typeof AppSatislarIdRoute
   '/satislar/yeni': typeof AppSatislarYeniRoute
@@ -212,6 +228,7 @@ export interface FileRoutesById {
   '/islem': typeof IslemRoute
   '/_app/alislar': typeof AppAlislarRoute
   '/_app/bildirimler': typeof AppBildirimlerRoute
+  '/_app/gelir-gider': typeof AppGelirGiderRoute
   '/_app/kasa': typeof AppKasaRoute
   '/_app/musteriler': typeof AppMusterilerRoute
   '/_app/panel': typeof AppPanelRoute
@@ -224,6 +241,7 @@ export interface FileRoutesById {
   '/_app/subeler': typeof AppSubelerRoute
   '/_app/tedarikciler': typeof AppTedarikcilerRoute
   '/_app/urunler': typeof AppUrunlerRoute
+  '/_app/virman': typeof AppVirmanRoute
   '/_app/cari/$id': typeof AppCariIdRoute
   '/_app/satislar/$id': typeof AppSatislarIdRoute
   '/_app/satislar/yeni': typeof AppSatislarYeniRoute
@@ -239,6 +257,7 @@ export interface FileRouteTypes {
     | '/islem'
     | '/alislar'
     | '/bildirimler'
+    | '/gelir-gider'
     | '/kasa'
     | '/musteriler'
     | '/panel'
@@ -251,6 +270,7 @@ export interface FileRouteTypes {
     | '/subeler'
     | '/tedarikciler'
     | '/urunler'
+    | '/virman'
     | '/cari/$id'
     | '/satislar/$id'
     | '/satislar/yeni'
@@ -264,6 +284,7 @@ export interface FileRouteTypes {
     | '/islem'
     | '/alislar'
     | '/bildirimler'
+    | '/gelir-gider'
     | '/kasa'
     | '/musteriler'
     | '/panel'
@@ -276,6 +297,7 @@ export interface FileRouteTypes {
     | '/subeler'
     | '/tedarikciler'
     | '/urunler'
+    | '/virman'
     | '/cari/$id'
     | '/satislar/$id'
     | '/satislar/yeni'
@@ -290,6 +312,7 @@ export interface FileRouteTypes {
     | '/islem'
     | '/_app/alislar'
     | '/_app/bildirimler'
+    | '/_app/gelir-gider'
     | '/_app/kasa'
     | '/_app/musteriler'
     | '/_app/panel'
@@ -302,6 +325,7 @@ export interface FileRouteTypes {
     | '/_app/subeler'
     | '/_app/tedarikciler'
     | '/_app/urunler'
+    | '/_app/virman'
     | '/_app/cari/$id'
     | '/_app/satislar/$id'
     | '/_app/satislar/yeni'
@@ -360,6 +384,13 @@ declare module '@tanstack/react-router' {
       path: '/bildirimler'
       fullPath: '/bildirimler'
       preLoaderRoute: typeof AppBildirimlerRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/gelir-gider': {
+      id: '/_app/gelir-gider'
+      path: '/gelir-gider'
+      fullPath: '/gelir-gider'
+      preLoaderRoute: typeof AppGelirGiderRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/kasa': {
@@ -446,6 +477,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppUrunlerRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/virman': {
+      id: '/_app/virman'
+      path: '/virman'
+      fullPath: '/virman'
+      preLoaderRoute: typeof AppVirmanRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/cari/$id': {
       id: '/_app/cari/$id'
       path: '/cari/$id'
@@ -494,6 +532,7 @@ declare module '@tanstack/react-router' {
 interface AppRouteChildren {
   AppAlislarRoute: typeof AppAlislarRoute
   AppBildirimlerRoute: typeof AppBildirimlerRoute
+  AppGelirGiderRoute: typeof AppGelirGiderRoute
   AppKasaRoute: typeof AppKasaRoute
   AppMusterilerRoute: typeof AppMusterilerRoute
   AppPanelRoute: typeof AppPanelRoute
@@ -506,6 +545,7 @@ interface AppRouteChildren {
   AppSubelerRoute: typeof AppSubelerRoute
   AppTedarikcilerRoute: typeof AppTedarikcilerRoute
   AppUrunlerRoute: typeof AppUrunlerRoute
+  AppVirmanRoute: typeof AppVirmanRoute
   AppCariIdRoute: typeof AppCariIdRoute
   AppSatislarIdRoute: typeof AppSatislarIdRoute
   AppSatislarYeniRoute: typeof AppSatislarYeniRoute
@@ -516,6 +556,7 @@ interface AppRouteChildren {
 const AppRouteChildren: AppRouteChildren = {
   AppAlislarRoute: AppAlislarRoute,
   AppBildirimlerRoute: AppBildirimlerRoute,
+  AppGelirGiderRoute: AppGelirGiderRoute,
   AppKasaRoute: AppKasaRoute,
   AppMusterilerRoute: AppMusterilerRoute,
   AppPanelRoute: AppPanelRoute,
@@ -528,6 +569,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppSubelerRoute: AppSubelerRoute,
   AppTedarikcilerRoute: AppTedarikcilerRoute,
   AppUrunlerRoute: AppUrunlerRoute,
+  AppVirmanRoute: AppVirmanRoute,
   AppCariIdRoute: AppCariIdRoute,
   AppSatislarIdRoute: AppSatislarIdRoute,
   AppSatislarYeniRoute: AppSatislarYeniRoute,

@@ -92,6 +92,27 @@
       "when": 1795269184352,
       "tag": "0012_supplier_balance_adjustments",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1795301777683,
+      "tag": "0013_business_controls_transfers_archive",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1795301957029,
+      "tag": "0014_approval_controls_enforcement",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1795302170499,
+      "tag": "0015_manual_purchase_approval_choice",
+      "breakpoints": true
     }
   ]
 }

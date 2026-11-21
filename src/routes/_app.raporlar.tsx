@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Download, Printer } from "lucide-react";
@@ -57,6 +57,7 @@ function Reports() {
   return (
     <div className="space-y-6">
       <PageHeader title="Raporlar" description="Seçilen tarih aralığındaki onaylı satışlar" actions={<>
+        <Button asChild variant="outline"><Link to="/gelir-gider">Gelir gider</Link></Button>
         <Button variant="outline" onClick={() => d && downloadCsv(`rapor_${from}_${to}.csv`, ["Ürün", "Adet", "Tutar"], d.topProducts.map((p) => [p.name, p.qty, p.total]))}><Download />Excel</Button>
         <Button variant="outline" onClick={() => window.print()}><Printer />PDF / Yazdır</Button></>} />
       <div className="flex flex-wrap items-center gap-2 print:hidden">

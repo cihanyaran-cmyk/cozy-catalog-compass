@@ -14,6 +14,7 @@ export const Route = createFileRoute("/_app/panel")({
     { name: "description", content: "Mağazanızın günlük durumu." },
     { property: "og:title", content: "Ana Panel — CA MAĞAZA TAKİP" },
     { property: "og:description", content: "Mağazanızın günlük durumu." },
+    { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
   ] }),
   component: Panel,
 });

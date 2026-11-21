@@ -13,6 +13,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatTL } from "@/lib/format";
+import { Switch } from "@/components/ui/switch";
+import { Select as StatusSelect, SelectContent as StatusContent, SelectItem as StatusItem, SelectTrigger as StatusTrigger, SelectValue as StatusValue } from "@/components/ui/select";
 import { useAuth } from "@/lib/auth";
 
 export const Route = createFileRoute("/_app/tedarikciler")({
@@ -32,6 +34,11 @@ function Suppliers() {
   const { hasRole } = useAuth();
   const canWrite = hasRole("accounting") || hasRole("warehouse");
   const qc = useQueryClient();
+  const [activity, setActivity] = useState("active");
+  async function toggleActive(id: string, active: boolean) {
+    const { error } = await supabase.from("suppliers").update({ active }).eq("id", id);
+    if (error) toast.error(error.message); else { toast.success(active ? "Cari aktif yapıldı" : "Cari pasif yapıldı"); qc.invalidateQueries(); }
+  }
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Tables<"suppliers"> | null>(null);
   const [form, setForm] = useState(empty);
@@ -53,14 +60,16 @@ function Suppliers() {
   return (
     <div>
       <PageHeader title="Tedarikçiler" description={`${list.data?.length ?? 0} tedarikçi`} actions={canWrite && <Button onClick={() => { setEditing(null); setForm(empty); setOpen(true); }}><Plus />Yeni Tedarikçi</Button>} />
+      <StatusSelect value={activity} onValueChange={setActivity}><StatusTrigger className="mb-4 w-40"><StatusValue /></StatusTrigger><StatusContent><StatusItem value="active">Aktif cariler</StatusItem><StatusItem value="passive">Pasif cariler</StatusItem><StatusItem value="all">Tüm cariler</StatusItem></StatusContent></StatusSelect>
       <div className="rounded-lg border bg-card"><Table>
         <TableHeader><TableRow><TableHead>Firma</TableHead><TableHead>Yetkili</TableHead><TableHead>Telefon</TableHead><TableHead className="text-right">Borcumuz</TableHead><TableHead /></TableRow></TableHeader>
         <TableBody>
           {(list.data ?? []).length === 0 && <TableRow><TableCell colSpan={5} className="py-10 text-center text-muted-foreground">Henüz tedarikçi yok.</TableCell></TableRow>}
-          {list.data?.map((s) => (
+          {list.data?.filter(s => activity === "all" || s.active === (activity === "active")).map((s) => (
             <TableRow key={s.id}><TableCell className="font-medium"><Link to="/tedarikci-cari/$id" params={{ id: s.id }} className="text-primary hover:underline">{s.name}</Link></TableCell><TableCell>{s.contact_name}</TableCell><TableCell>{s.phone}</TableCell>
               <TableCell className="text-right">{formatTL(s.balance)}</TableCell>
-              <TableCell className="whitespace-nowrap text-right">{canWrite && <>
+              <TableCell className="whitespace-nowrap text-right"><Button asChild variant="outline" size="sm" className="mr-2"><Link to="/tedarikci-cari/$id" params={{ id: s.id }}>Siparişler / Cari</Link></Button>{canWrite && <>
+                <label className="inline-flex items-center gap-2 mr-2 text-xs"><Switch aria-label={`${s.name} aktif`} checked={s.active} onCheckedChange={v => toggleActive(s.id, v)} />{s.active ? "Aktif" : "Pasif"}</label>
                 <Button size="icon" variant="ghost" aria-label="Düzenle" onClick={() => { setEditing(s); setForm({ name: s.name, contact_name: s.contact_name ?? "", phone: s.phone ?? "", email: s.email ?? "", address: s.address ?? "", tax_no: s.tax_no ?? "", notes: s.notes ?? "" }); setOpen(true); }}><Pencil /></Button>
                 <Button size="icon" variant="ghost" aria-label="Sil" onClick={() => { if (confirm(`${s.name} silinsin mi?`)) remove.mutate(s.id); }}><Trash2 /></Button></>}</TableCell></TableRow>))}
         </TableBody></Table></div>

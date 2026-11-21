@@ -39,3 +39,8 @@ use the editor.
 - Workflow notification delivery remains blocked until verified sending connections exist; never show generated portal links as sent messages — preserves truthful delivery state.
 - Messaging configuration is admin-only in both server functions and RLS; saved phone numbers are preferences, never connector credentials or proof of connection — avoids exposing or fabricating WhatsApp authorization.
 - Manual supplier balance corrections go only through `supplier_balance_adjustments` (insert-only, trigger updates balance, audited); AI explanations are advisory server-side reads — keeps every balance change traceable.
+
+- Finance transfers use one role-checked database transaction and existing ledger triggers; cash-to-cash entries are excluded from cash-flow income/expense to avoid double counting.
+- Document removal archives records with restore controls and revokes portal capabilities, preserving posted stock and financial history.
+- Product uploads use private Storage objects with expiring signed URLs and warehouse-role upload policies to keep catalog media staff-only.
+- Customer and supplier approval requirements are explicit document fields; bypassing approval never stamps a customer approval or supplier acceptance date.

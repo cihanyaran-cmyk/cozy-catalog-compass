@@ -1,3 +1,4 @@
+import { ProductImage } from "@/components/app/ProductImage";
 import { csvCell } from "@/lib/reports";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -28,6 +29,7 @@ export const Route = createFileRoute("/_app/urunler")({
     { name: "description", content: "Ürün kartları, takımlar, fiyat ve kâr." },
     { property: "og:title", content: "Ürünler — CA MAĞAZA TAKİP" },
     { property: "og:description", content: "Ürün kartları ve takımlar." },
+    { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
   ] }),
   component: Products,
 });
@@ -46,6 +48,19 @@ function Products() {
   const [form, setForm] = useState(empty);
   const [items, setItems] = useState<{ component_id: string; quantity: number }[]>([]);
   const [pick, setPick] = useState("");
+  const [uploading, setUploading] = useState(false);
+  async function upload(file: File | undefined) {
+    if (!file) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024) { toast.error("JPG, PNG veya WebP seçin (en fazla 5 MB)."); return; }
+    setUploading(true);
+    try {
+      const { data: auth } = await supabase.auth.getUser(); if (!auth.user) throw new Error("Oturum açın");
+      const ext = file.type === "image/jpeg" ? "jpg" : file.type === "image/png" ? "png" : "webp";
+      const path = `${auth.user.id}/${crypto.randomUUID()}.${ext}`;
+      const { error } = await supabase.storage.from("product-images").upload(path, file, { contentType: file.type }); if (error) throw error;
+      setForm(previous => ({ ...previous, image_url: `storage:${path}` }));
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Fotoğraf yüklenemedi"); } finally { setUploading(false); }
+  }
 
   const cats = useQuery({ queryKey: ["categories"], queryFn: async () => (await supabase.from("categories").select("*").order("name")).data ?? [] });
   const sups = useQuery({ queryKey: ["suppliers"], queryFn: async () => (await supabase.from("suppliers").select("*").order("name")).data ?? [] });
@@ -61,9 +76,10 @@ function Products() {
       let id = editing?.id;
       if (editing) { const r = await supabase.from("products").update(payload).eq("id", editing.id); if (r.error) throw r.error; }
       else { const r = await supabase.from("products").insert(payload).select("id").single(); if (r.error) throw r.error; id = r.data.id; }
-      const d = await supabase.from("product_set_items").delete().eq("set_id", id!); if (d.error) throw d.error;
+      if (!id) throw new Error("Ürün kaydedilemedi");
+      const d = await supabase.from("product_set_items").delete().eq("set_id", id); if (d.error) throw d.error;
       if (form.is_set && items.length) {
-        const r = await supabase.from("product_set_items").insert(items.map((i) => ({ ...i, set_id: id! }))); if (r.error) throw r.error;
+        const r = await supabase.from("product_set_items").insert(items.map((i) => ({ ...i, set_id: id }))); if (r.error) throw r.error;
       }
     },
     onSuccess: () => { toast.success("Ürün kaydedildi"); setOpen(false); qc.invalidateQueries({ queryKey: ["products"] }); },
@@ -120,7 +136,7 @@ function Products() {
             {rows.map((p) => { const t = total(p.id); const pr = profitOf(p.purchase_price, p.sale_price, p.vat_rate); return (
               <TableRow key={p.id}>
                 <TableCell className="font-mono text-xs">{p.code}</TableCell>
-                <TableCell><div className="flex items-center gap-2 font-medium">{p.image_url && <img src={p.image_url} alt="" className="h-8 w-8 rounded object-cover" />}{p.name}{p.is_set && <Badge variant="secondary">Takım</Badge>}</div>
+                <TableCell><div className="flex items-center gap-2 font-medium">{p.image_url && <ProductImage value={p.image_url} alt={p.name} className="h-8 w-8 rounded object-cover" />}{p.name}{p.is_set && <Badge variant="secondary">Takım</Badge>}</div>
                   <div className="text-xs text-muted-foreground">{[p.brand, p.model].filter(Boolean).join(" ")}</div></TableCell>
                 <TableCell className="hidden md:table-cell text-sm text-muted-foreground">{[p.color, p.fabric, p.dimensions].filter(Boolean).join(" · ")}</TableCell>
                 <TableCell className="text-right">{formatTL(p.sale_price)}</TableCell>
@@ -159,7 +175,7 @@ function Products() {
             <div className="space-y-2"><Label>Tedarikçi</Label>
               <Select value={form.supplier_id || "none"} onValueChange={(v) => setForm({ ...form, supplier_id: v === "none" ? "" : v })}><SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent><SelectItem value="none">Seçilmedi</SelectItem>{sups.data?.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}</SelectContent></Select></div>
-            <div className="space-y-2"><Label>Görsel bağlantısı</Label><Input placeholder="https://…" {...f("image_url")} /></div>
+            <div className="space-y-2 sm:col-span-3"><Label htmlFor="product-photo">Ürün resmi</Label><Input id="product-photo" type="file" accept="image/jpeg,image/png,image/webp" disabled={uploading} onChange={e => upload(e.target.files?.[0])} />{uploading && <p className="text-sm text-muted-foreground">Yükleniyor…</p>}{form.image_url && <div className="flex items-center gap-3"><ProductImage value={form.image_url} alt="Ürün resmi" className="h-24 w-24 rounded object-contain" /><Button type="button" size="icon" variant="ghost" aria-label="Resmi kaldır" onClick={() => setForm({ ...form, image_url: "" })}><X /></Button></div>}<Label>Görsel bağlantısı</Label><Input placeholder="https://…" {...f("image_url")} /></div>
             <label className="flex items-center gap-2 text-sm sm:col-span-3"><Checkbox checked={form.is_set} onCheckedChange={(v) => setForm({ ...form, is_set: v === true })} />Bu ürün bir takım (ör. koltuk takımı, yatak odası)</label>
             {form.is_set && (
               <div className="space-y-2 rounded-md border p-3 sm:col-span-3">
@@ -181,7 +197,7 @@ function Products() {
             )}
             <div className="space-y-2 sm:col-span-3"><Label>Notlar</Label><Textarea rows={2} {...f("notes")} /></div>
           </form>
-          <DialogFooter><Button variant="outline" onClick={() => setOpen(false)}>Vazgeç</Button><Button type="submit" form="pf" disabled={save.isPending}>Kaydet</Button></DialogFooter>
+          <DialogFooter><Button variant="outline" onClick={() => setOpen(false)}>Vazgeç</Button><Button type="submit" form="pf" disabled={save.isPending || uploading}>Kaydet</Button></DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

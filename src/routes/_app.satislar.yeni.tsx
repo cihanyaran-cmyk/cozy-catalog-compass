@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { formatTL } from "@/lib/format";
@@ -20,6 +21,7 @@ export const Route = createFileRoute("/_app/satislar/yeni")({
     { name: "description", content: "Hızlı satış, teklif ve sipariş oluşturma." },
     { property: "og:title", content: "Yeni Satış — CA MAĞAZA TAKİP" },
     { property: "og:description", content: "Hızlı satış ekranı." },
+    { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
   ] }),
   component: NewSale,
 });
@@ -47,6 +49,8 @@ function NewSale() {
   const [assembly_required, setAsmReq] = useState(false);
   const [pays, setPays] = useState<Pay[]>([]);
   const [busy, setBusy] = useState(false);
+  const [customerApproval, setCustomerApproval] = useState(true);
+  const [supplierApproval, setSupplierApproval] = useState(true);
 
   const wh = warehouse || whs.data?.[0]?.id || "";
   const t = saleTotals(items, Number(discount), Number(shipping), Number(assembly));
@@ -65,12 +69,13 @@ function NewSale() {
   async function save(as: "quote" | "order" | "sale") {
     if (!customer) { toast.error("Müşteri seçin."); return; }
     if (!items.length) { toast.error("En az bir ürün ekleyin."); return; }
+    if (as !== "quote" && customerApproval) { toast.error("Müşteri onayı için önce teklif olarak kaydedin veya müşteri onayı seçeneğini kapatın."); return; }
     if (as !== "quote" && paid > t.total + 0.001) { toast.error("Ödeme toplamı belge tutarını aşamaz."); return; }
     setBusy(true);
     try {
       const h = await supabase.from("sales").insert({ customer_id: customer, warehouse_id: wh || null, sale_kind: kind, doc_type: "quote",
         discount: Number(discount), shipping_fee: Number(shipping), assembly_fee: Number(assembly),
-        delivery_date: delivery || null, due_date: due || null, notes, assembly_required }).select("id").single();
+        customer_approval_required: customerApproval, supplier_approval_required: supplierApproval, delivery_date: delivery || null, due_date: due || null, notes, assembly_required }).select("id").single();
       if (h.error) throw h.error;
       const id = h.data.id;
       const r = await supabase.from("sale_items").insert(items.map((i) => ({ ...i, sale_id: id }))); if (r.error) throw r.error;
@@ -95,7 +100,7 @@ function NewSale() {
           <div className="grid gap-4 rounded-lg border bg-card p-5 sm:grid-cols-3">
             <div className="space-y-2 sm:col-span-2"><Label>Müşteri *</Label>
               <Select value={customer} onValueChange={setCustomer}><SelectTrigger><SelectValue placeholder="Müşteri seçin" /></SelectTrigger>
-                <SelectContent>{customers.data?.map((c) => <SelectItem key={c.id} value={c.id}>{c.full_name}{c.phone ? ` — ${c.phone}` : ""}</SelectItem>)}</SelectContent></Select></div>
+                <SelectContent>{customers.data?.filter(c => c.active).map((c) => <SelectItem key={c.id} value={c.id}>{c.full_name}{c.phone ? ` — ${c.phone}` : ""}</SelectItem>)}</SelectContent></Select></div>
             <div className="space-y-2"><Label>Satış türü</Label>
               <Select value={kind} onValueChange={setKind}><SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent><SelectItem value="retail">Perakende</SelectItem><SelectItem value="wholesale">Toptan</SelectItem></SelectContent></Select></div>
@@ -104,7 +109,8 @@ function NewSale() {
                 <SelectContent>{whs.data?.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}</SelectContent></Select></div>
             <div className="space-y-2"><Label>Teslim tarihi</Label><Input type="date" value={delivery} onChange={(e) => setDelivery(e.target.value)} /></div>
             <div className="space-y-2"><Label>Vade tarihi</Label><Input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></div>
-            <label className="flex items-center gap-2 text-sm sm:col-span-3"><Checkbox checked={assembly_required} onCheckedChange={(v) => setAsmReq(v === true)} />Montaj / kurulum gerekli</label>
+            <div className="flex flex-wrap gap-4 sm:col-span-3"><label className="flex items-center gap-2 text-sm"><Switch checked={customerApproval} onCheckedChange={setCustomerApproval} aria-label="Müşteri onayı alınsın" />Müşteri onayı {customerApproval ? "alınsın" : "alınmasın"}</label><label className="flex items-center gap-2 text-sm"><Switch checked={supplierApproval} onCheckedChange={setSupplierApproval} aria-label="Tedarikçi onayı alınsın" />Tedarikçi onayı {supplierApproval ? "alınsın" : "alınmasın"}</label></div>
+             <label className="flex items-center gap-2 text-sm sm:col-span-3"><Checkbox checked={assembly_required} onCheckedChange={(v) => setAsmReq(v === true)} />Montaj / kurulum gerekli</label>
           </div>
 
           <div className="rounded-lg border bg-card p-5">

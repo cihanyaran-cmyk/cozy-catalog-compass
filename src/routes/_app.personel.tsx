@@ -14,6 +14,7 @@ export const Route = createFileRoute("/_app/personel")({
     { name: "description", content: "Personel rolleri ve işlem geçmişi." },
     { property: "og:title", content: "Personel & Yetki — CA MAĞAZA TAKİP" },
     { property: "og:description", content: "Personel rolleri ve işlem geçmişi." },
+    { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
   ] }),
   component: Staff,
 });

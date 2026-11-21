@@ -13,6 +13,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatTL, formatDate } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
+import { PurchaseApproval } from "@/components/app/PurchaseApproval";
+import { Switch } from "@/components/ui/switch";
+import { ArchiveButton } from "@/components/app/ArchiveButton";
 import { PRODUCTION_LABELS } from "@/lib/production";
 
 export const Route = createFileRoute("/_app/alislar")({
@@ -34,21 +37,21 @@ function Purchases() {
   const canWrite = hasRole("accounting") || hasRole("warehouse");
   const canPay = hasRole("accounting");
   const qc = useQueryClient();
-  const list = useQuery({ queryKey: ["purchases"], queryFn: async () => (await supabase.from("purchase_orders").select("*, suppliers(name), warehouses(name), production_orders(state,sale_id), purchase_items(id, quantity, unit_cost, products(name, code))").order("created_at", { ascending: false })).data ?? [] });
+  const list = useQuery({ queryKey: ["purchases"], queryFn: async () => (await supabase.from("purchase_orders").select("*, suppliers(name), warehouses(name), production_orders(state,sale_id), purchase_items(id, quantity, unit_cost, products(name, code))").is("archived_at", null).order("created_at", { ascending: false })).data ?? [] });
   const suppliers = useQuery({ queryKey: ["suppliers"], queryFn: async () => (await supabase.from("suppliers").select("*").order("name")).data ?? [] });
   const warehouses = useQuery({ queryKey: ["warehouses"], queryFn: async () => (await supabase.from("warehouses").select("id,name").order("name")).data ?? [] });
   const products = useQuery({ queryKey: ["products-lite"], queryFn: async () => (await supabase.from("products").select("id,name,code,purchase_price").eq("active", true).order("name")).data ?? [] });
   const accounts = useQuery({ queryKey: ["cash_accounts"], queryFn: async () => (await supabase.from("cash_accounts").select("id,name").eq("active", true).order("name")).data ?? [] });
 
   const [open, setOpen] = useState(false);
-  const [head, setHead] = useState({ supplier_id: "", warehouse_id: "", expected_date: "", notes: "" });
+  const [head, setHead] = useState({ supplier_id: "", warehouse_id: "", expected_date: "", notes: "", supplier_approval_required: true });
   const [lines, setLines] = useState<Line[]>([{ product_id: "", quantity: "1", unit_cost: "" }]);
   const [pay, setPay] = useState({ supplier_id: "", account_id: "", amount: "", note: "" });
 
   async function create(status: "draft" | "ordered") {
     const valid = lines.filter((l) => l.product_id && Number(l.quantity) > 0);
     if (!head.supplier_id || !head.warehouse_id || valid.length === 0) { toast.error("Tedarikçi, depo ve en az bir ürün seçin."); return; }
-    const { data, error } = await supabase.from("purchase_orders").insert({ supplier_id: head.supplier_id, warehouse_id: head.warehouse_id, expected_date: head.expected_date || null, notes: head.notes || null, status }).select("id").single();
+    const { data, error } = await supabase.from("purchase_orders").insert({ supplier_id: head.supplier_id, warehouse_id: head.warehouse_id, expected_date: head.expected_date || null, notes: head.notes || null, supplier_approval_required: head.supplier_approval_required, status }).select("id").single();
     if (error || !data) { toast.error(error?.message ?? "Hata"); return; }
     const r = await supabase.from("purchase_items").insert(valid.map((l) => ({ purchase_id: data.id, product_id: l.product_id, quantity: Number(l.quantity), unit_cost: Number(l.unit_cost) || 0 })));
     if (r.error) { toast.error(r.error.message); return; }
@@ -90,12 +93,12 @@ function Purchases() {
       {canPay && <form onSubmit={paySupplier} className="flex flex-wrap items-end gap-2 rounded-lg border bg-card p-4">
         <h2 className="w-full font-semibold">Tedarikçiye ödeme</h2>
         <Select value={pay.supplier_id} onValueChange={(v) => setPay({ ...pay, supplier_id: v })}><SelectTrigger className="w-56"><SelectValue placeholder="Tedarikçi" /></SelectTrigger>
-          <SelectContent>{suppliers.data?.map((s) => <SelectItem key={s.id} value={s.id}>{s.name} ({formatTL(s.balance)})</SelectItem>)}</SelectContent></Select>
+          <SelectContent>{suppliers.data?.filter(s => s.active).map((s) => <SelectItem key={s.id} value={s.id}>{s.name} ({formatTL(s.balance)})</SelectItem>)}</SelectContent></Select>
         <Select value={pay.account_id} onValueChange={(v) => setPay({ ...pay, account_id: v })}><SelectTrigger className="w-44"><SelectValue placeholder="Kasa / banka" /></SelectTrigger>
           <SelectContent>{accounts.data?.map((a) => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}</SelectContent></Select>
         <Input className="w-36" type="number" min="0" step="0.01" placeholder="Tutar ₺" value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} />
         <Input className="w-48 flex-1" placeholder="Açıklama" value={pay.note} onChange={(e) => setPay({ ...pay, note: e.target.value })} />
-        <Button type="submit">Öde</Button>
+        <Button type="submit">Öde</Button><Button asChild variant="outline"><Link to="/virman">Virman</Link></Button>
         {accounts.data?.length === 0 && <p className="w-full text-xs text-muted-foreground">Önce <Link to="/kasa" className="underline">Kasa & Finans</Link> sayfasından hesap ekleyin.</p>}
       </form>}
 
@@ -108,11 +111,11 @@ function Purchases() {
               <TableCell className="font-medium">#{p.doc_no}{p.invoice_no && <div className="text-xs text-muted-foreground">Fatura: {p.invoice_no}</div>}</TableCell>
               <TableCell>{formatDate(p.created_at)}</TableCell><TableCell>{p.suppliers?.name}</TableCell><TableCell>{p.warehouses?.name}</TableCell>
               <TableCell className="text-xs">{p.purchase_items.map((i) => `${i.products?.name} ×${i.quantity}`).join(", ")}</TableCell>
-              <TableCell><Badge variant={p.status === "received" ? "secondary" : p.status === "cancelled" ? "destructive" : "outline"}>{p.production_orders ? PRODUCTION_LABELS[p.production_orders.state] : STATUS[p.status]}</Badge>{p.production_orders && <Link to="/satislar/$id" params={{ id: p.production_orders.sale_id }} className="mt-1 block text-xs text-primary underline">Müşteri siparişi</Link>}</TableCell>
+              <TableCell><Badge variant={p.status === "received" ? "secondary" : p.status === "cancelled" ? "destructive" : "outline"}>{p.production_orders ? PRODUCTION_LABELS[p.production_orders.state] : STATUS[p.status]}</Badge>{!p.production_orders && <PurchaseApproval purchase={p} />}{p.production_orders && <Link to="/satislar/$id" params={{ id: p.production_orders.sale_id }} className="mt-1 block text-xs text-primary underline">Müşteri siparişi</Link>}</TableCell>
               <TableCell className="text-right">{formatTL(p.total)}</TableCell>
               <TableCell className="whitespace-nowrap text-right">{canWrite && (p.status === "draft" || p.status === "ordered") && <>
-                <Button size="sm" disabled={Boolean(p.production_orders && p.production_orders.state !== "ready")} onClick={() => receive(p.id)}><PackageCheck />Mal kabul</Button>
-                {!p.production_orders && <Button size="icon" variant="ghost" aria-label="İptal" onClick={() => cancel(p.id)}><Trash2 /></Button>}</>}</TableCell>
+                <Button size="sm" disabled={Boolean(p.production_orders ? p.production_orders.state !== "ready" : p.supplier_approval_required && !p.supplier_approved_at)} onClick={() => receive(p.id)}><PackageCheck />Mal kabul</Button>
+                {!p.production_orders && <Button size="icon" variant="ghost" aria-label="İptal" onClick={() => cancel(p.id)}><Trash2 /></Button>}</>}<ArchiveButton kind="purchase" id={p.id} /></TableCell>
             </TableRow>))}
         </TableBody></Table></div>
 
@@ -121,7 +124,7 @@ function Purchases() {
           <DialogHeader><DialogTitle>Yeni alış siparişi</DialogTitle></DialogHeader>
           <div className="grid gap-3 sm:grid-cols-3">
             <Select value={head.supplier_id} onValueChange={(v) => setHead({ ...head, supplier_id: v })}><SelectTrigger><SelectValue placeholder="Tedarikçi *" /></SelectTrigger>
-              <SelectContent>{suppliers.data?.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}</SelectContent></Select>
+              <SelectContent>{suppliers.data?.filter(s => s.active).map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}</SelectContent></Select>
             <Select value={head.warehouse_id} onValueChange={(v) => setHead({ ...head, warehouse_id: v })}><SelectTrigger><SelectValue placeholder="Giriş deposu *" /></SelectTrigger>
               <SelectContent>{warehouses.data?.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}</SelectContent></Select>
             <Input type="date" aria-label="Beklenen tarih" value={head.expected_date} onChange={(e) => setHead({ ...head, expected_date: e.target.value })} />
@@ -137,6 +140,7 @@ function Purchases() {
               </div>))}
             <Button variant="outline" size="sm" onClick={() => setLines([...lines, { product_id: "", quantity: "1", unit_cost: "" }])}><Plus />Satır ekle</Button>
           </div>
+          <label className="flex items-center gap-2 text-sm"><Switch aria-label="Tedarikçi onayı alınsın" checked={head.supplier_approval_required} onCheckedChange={v => setHead({ ...head, supplier_approval_required: v })} />Tedarikçi onayı {head.supplier_approval_required ? "alınsın" : "alınmasın"}</label>
           <Input placeholder="Not" value={head.notes} onChange={(e) => setHead({ ...head, notes: e.target.value })} />
           <div className="text-right font-semibold">Toplam: {formatTL(draftTotal)}</div>
           <DialogFooter><Button variant="outline" onClick={() => create("draft")}>Taslak kaydet</Button><Button onClick={() => create("ordered")}>Sipariş ver</Button></DialogFooter>

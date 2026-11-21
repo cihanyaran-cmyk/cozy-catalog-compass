@@ -49,3 +49,12 @@ Proje çok büyük olduğu için tek seferde değil, birbirine bağlı çalışa
 - [x] Müşteri sevkiyat onayı, mesajlaşma ve teslimden 7 gün sonra memnuniyet anketi
 - [ ] Termin tarihinden 5 gün önce hatırlatma ve otomatik e-posta / WhatsApp gönderimi — alan adı doğrulaması ve WhatsApp bağlantısı bekleniyor
 - [x] Mağaza bildirim adresi: mobiliyum@calitelli.com
+
+## Yeni işletme menüleri
+- [x] İsteğe bağlı müşteri / tedarikçi onayı
+- [x] Kasa, banka, müşteri ve tedarikçi arası virman
+- [x] Cari ekranlarında güvenli belge silme / arşivleme
+- [x] Ürün resmi yükleme
+- [x] Aktif / pasif müşteri ve tedarikçi
+- [x] Tedarikçi sipariş onay filtreleri
+- [x] Tarih aralıklı gelir / gider raporu

@@ -15,6 +15,7 @@ export const Route = createFileRoute("/giris")({
       { name: "description", content: "CA MAĞAZA TAKİP sistemine güvenli giriş." },
       { property: "og:title", content: "Giriş — CA MAĞAZA TAKİP" },
       { property: "og:description", content: "Mobilya mağaza yönetim sistemine giriş." },
+    { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
     ],
   }),
   component: Login,

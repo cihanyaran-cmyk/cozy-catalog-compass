@@ -15,6 +15,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatTL, formatDate } from "@/lib/format";
+import { Switch } from "@/components/ui/switch";
+import { Select as StatusSelect, SelectContent as StatusContent, SelectItem as StatusItem, SelectTrigger as StatusTrigger, SelectValue as StatusValue } from "@/components/ui/select";
 import { useAuth } from "@/lib/auth";
 
 type Customer = Tables<"customers">;
@@ -26,6 +28,7 @@ export const Route = createFileRoute("/_app/musteriler")({
     { name: "description", content: "Müşteri kartları, gruplar ve bakiyeler." },
     { property: "og:title", content: "Müşteriler — CA MAĞAZA TAKİP" },
     { property: "og:description", content: "Müşteri kartları ve bakiyeler." },
+    { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
   ] }),
   component: Customers,
 });
@@ -38,6 +41,11 @@ function Customers() {
   const canWrite = hasRole("sales") || hasRole("accounting");
   const canDelete = roles.includes("admin");
   const qc = useQueryClient();
+  const [activity, setActivity] = useState("active");
+  async function toggleActive(id: string, active: boolean) {
+    const { error } = await supabase.from("customers").update({ active }).eq("id", id);
+    if (error) toast.error(error.message); else { toast.success(active ? "Cari aktif yapıldı" : "Cari pasif yapıldı"); qc.invalidateQueries(); }
+  }
   const [q, setQ] = useState(initialQ ?? "");
   const [group, setGroup] = useState("all");
   const [editing, setEditing] = useState<Customer | null>(null);
@@ -75,7 +83,7 @@ function Customers() {
   const groupName = (id: string | null) => groups.data?.find((g) => g.id === id)?.name ?? "—";
   const term = q.trim().toLocaleLowerCase("tr");
   const rows = (list.data ?? []).filter((c) =>
-    (group === "all" || c.group_id === group) &&
+    (activity === "all" || c.active === (activity === "active")) && (group === "all" || c.group_id === group) &&
     (!term || c.full_name.toLocaleLowerCase("tr").includes(term) || (c.phone ?? "").includes(term)));
 
   function openNew() { setEditing(null); setForm(empty); setOpen(true); }
@@ -99,6 +107,7 @@ function Customers() {
         {canWrite && <Button onClick={openNew}><Plus />Yeni Müşteri</Button>}
       </>} />
       <div className="mb-4 flex flex-wrap gap-3">
+        <StatusSelect value={activity} onValueChange={setActivity}><StatusTrigger className="w-40"><StatusValue /></StatusTrigger><StatusContent><StatusItem value="active">Aktif cariler</StatusItem><StatusItem value="passive">Pasif cariler</StatusItem><StatusItem value="all">Tüm cariler</StatusItem></StatusContent></StatusSelect>
         <Input className="max-w-xs" placeholder="Ad veya telefon ara…" value={q} onChange={(e) => setQ(e.target.value)} />
         <Select value={group} onValueChange={setGroup}>
           <SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
@@ -126,6 +135,7 @@ function Customers() {
                 <TableCell className={`text-right ${Number(c.balance) > 0 ? "text-destructive" : ""}`}>{formatTL(c.balance)}</TableCell>
                 <TableCell className="hidden lg:table-cell text-muted-foreground">{formatDate(c.created_at)}</TableCell>
                 <TableCell className="text-right whitespace-nowrap">
+                  {canWrite && <label className="inline-flex items-center gap-2 mr-2 text-xs"><Switch aria-label={`${c.full_name} aktif`} checked={c.active} onCheckedChange={v => toggleActive(c.id, v)} />{c.active ? "Aktif" : "Pasif"}</label>}
                   {canWrite && <Button size="icon" variant="ghost" aria-label="Düzenle" onClick={() => openEdit(c)}><Pencil /></Button>}
                   {canDelete && <Button size="icon" variant="ghost" aria-label="Sil" onClick={() => { if (confirm(`${c.full_name} silinsin mi?`)) remove.mutate(c.id); }}><Trash2 /></Button>}
                 </TableCell>

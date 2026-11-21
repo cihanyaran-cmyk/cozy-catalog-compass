@@ -1,5 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { ArchiveButton } from "@/components/app/ArchiveButton";
 import { Printer } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -13,15 +15,17 @@ export const Route = createFileRoute("/_app/cari/$id")({
     { name: "description", content: "Müşteri cari hesap ekstresi ve tahsilat." },
     { property: "og:title", content: "Cari Ekstre — CA MAĞAZA TAKİP" },
     { property: "og:description", content: "Müşteri cari hesap ekstresi." },
+    { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
   ] }),
   component: Statement,
 });
 
 function Statement() {
   const { id } = Route.useParams();
+  const [archived, setArchived] = useState(false);
   const c = useQuery({ queryKey: ["customer", id], queryFn: async () => (await supabase.from("customers").select("*").eq("id", id).single()).data });
   const led = useQuery({ queryKey: ["ledger", id], queryFn: async () => (await supabase.from("customer_ledger").select("*").eq("customer_id", id).order("created_at")).data ?? [] });
-  const sales = useQuery({ queryKey: ["cust-sales", id], queryFn: async () => (await supabase.from("sales").select("id,doc_no,doc_type,total,created_at").eq("customer_id", id).order("created_at", { ascending: false })).data ?? [] });
+  const sales = useQuery({ queryKey: ["cust-sales", id], queryFn: async () => (await supabase.from("sales").select("id,doc_no,doc_type,total,created_at,archived_at").eq("customer_id", id).order("created_at", { ascending: false })).data ?? [] });
   let run = 0;
   const rows = (led.data ?? []).map((l) => { run += l.entry_type === "debit" ? Number(l.amount) : -Number(l.amount); return { ...l, run }; });
   const cu = c.data;
@@ -53,11 +57,11 @@ function Statement() {
               <TableCell className="text-right font-medium">{formatTL(r.run)}</TableCell></TableRow>))}
         </TableBody></Table></div>
       <div className="print:hidden">
-        <h2 className="mb-3 font-display text-xl font-semibold">Alışveriş geçmişi</h2>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="font-display text-xl font-semibold">Teklif / sipariş / satış</h2><Button variant="outline" onClick={() => setArchived(!archived)}>{archived ? "Güncel belgeler" : "Arşiv"}</Button></div>
         <div className="divide-y rounded-lg border bg-card text-sm">
           {(sales.data ?? []).length === 0 && <p className="p-4 text-muted-foreground">Belge yok.</p>}
-          {sales.data?.map((s) => <Link key={s.id} to="/satislar/$id" params={{ id: s.id }} className="flex justify-between p-3 hover:bg-muted">
-            <span>#{s.doc_no} · {s.doc_type === "quote" ? "Teklif" : s.doc_type === "order" ? "Sipariş" : "Satış"}</span><span>{formatTL(s.total)} · {formatDateTime(s.created_at)}</span></Link>)}
+          {sales.data?.filter(s => Boolean(s.archived_at) === archived).map((s) => <div key={s.id} className="flex items-center gap-2 pr-2"><Link to="/satislar/$id" params={{ id: s.id }} className="flex flex-1 flex-wrap justify-between gap-2 p-3 hover:bg-muted">
+            <span>#{s.doc_no} · {s.doc_type === "quote" ? "Teklif" : s.doc_type === "order" ? "Sipariş" : "Satış"}</span><span>{formatTL(s.total)} · {formatDateTime(s.created_at)}</span></Link><ArchiveButton kind="sale" id={s.id} archived={Boolean(s.archived_at)} /></div>)}
         </div>
       </div>
     </div>

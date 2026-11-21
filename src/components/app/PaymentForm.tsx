@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -35,7 +36,7 @@ export function PaymentForm({ customerId, saleId, suggested }: { customerId: str
         <SelectContent><SelectItem value="none">Kasa seçilmedi</SelectItem>{accounts.data?.map((a) => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}</SelectContent></Select>
       <Input className="w-36" type="number" min="0" step="0.01" placeholder="Tutar ₺" value={amount} onChange={(e) => setAmount(e.target.value)} />
       <Input className="w-48 flex-1" placeholder="Açıklama" value={note} onChange={(e) => setNote(e.target.value)} />
-      <Button type="submit" disabled={busy}>Tahsilat al</Button>
+      <Button type="submit" disabled={busy}>Tahsilat al</Button><Button asChild variant="outline"><Link to="/virman">Virman</Link></Button>
     </form>
   );
 }

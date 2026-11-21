@@ -8,6 +8,7 @@ export const Route = createFileRoute("/")({
       { name: "description", content: "Mobilya mağazaları için satış, stok, cari ve teslimat takip sistemi." },
       { property: "og:title", content: "CA MAĞAZA TAKİP" },
       { property: "og:description", content: "Mobilya mağazaları için ERP ve yönetim sistemi." },
+    { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
     ],
   }),
   component: Index,

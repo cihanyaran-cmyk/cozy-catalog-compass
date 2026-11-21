@@ -15,6 +15,7 @@ export const Route = createFileRoute("/_app/siparisler")({
     { name: "description", content: "Sipariş durumları, teslimat ve montaj takibi." },
     { property: "og:title", content: "Sipariş & Teslimat — CA MAĞAZA TAKİP" },
     { property: "og:description", content: "Sipariş ve teslimat takibi." },
+    { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
   ] }),
   component: Orders,
 });
@@ -23,7 +24,7 @@ function Orders() {
   const [filter, setFilter] = useState("open");
   const list = useQuery({ queryKey: ["orders"], queryFn: async () => (await supabase.from("sales")
     .select("id,doc_no,status,delivery_date,actual_delivery_date,assembly_required,assembly_done,total,assigned_to,customers(full_name,phone),profiles(full_name)")
-    .not("confirmed_at", "is", null).neq("status", "completed").order("delivery_date", { ascending: true, nullsFirst: false })).data ?? [] });
+    .is("archived_at", null).not("confirmed_at", "is", null).neq("status", "completed").order("delivery_date", { ascending: true, nullsFirst: false })).data ?? [] });
   const today = todayIstanbul();
   const rows = (list.data ?? []).filter((o) =>
     filter === "all" ? true : filter === "open" ? isOpenOrder(o.status) : filter === "late" ? isLate(o, today) : o.status === filter);

@@ -21,6 +21,7 @@ export const Route = createFileRoute("/_app/stok")({
     { name: "description", content: "Depo bazında stok, giriş-çıkış ve transfer." },
     { property: "og:title", content: "Depo & Stok — CA MAĞAZA TAKİP" },
     { property: "og:description", content: "Depo bazında stok takibi." },
+    { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
   ] }),
   component: Stock,
 });

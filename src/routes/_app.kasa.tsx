@@ -59,7 +59,7 @@ function Finance() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Kasa & Finans" description={`Toplam nakit/banka: ${formatTL(total)}`} />
+      <PageHeader title="Kasa & Finans" description={`Toplam nakit/banka: ${formatTL(total)}`} actions={<Button asChild variant="outline"><Link to="/virman">Virman</Link></Button>} />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {accounts.data?.map((a) => (
           <div key={a.id} className="rounded-lg border bg-card p-4">

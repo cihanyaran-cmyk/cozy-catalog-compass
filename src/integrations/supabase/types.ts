@@ -238,6 +238,7 @@ export type Database = {
       }
       customers: {
         Row: {
+          active: boolean
           address: string | null
           balance: number
           branch_id: string | null
@@ -253,6 +254,7 @@ export type Database = {
           tax_no: string | null
         }
         Insert: {
+          active?: boolean
           address?: string | null
           balance?: number
           branch_id?: string | null
@@ -268,6 +270,7 @@ export type Database = {
           tax_no?: string | null
         }
         Update: {
+          active?: boolean
           address?: string | null
           balance?: number
           branch_id?: string | null
@@ -372,6 +375,42 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      finance_transfers: {
+        Row: {
+          amount: number
+          created_at: string
+          created_by: string
+          description: string
+          id: string
+          source_id: string
+          source_kind: string
+          target_id: string
+          target_kind: string
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          created_by?: string
+          description: string
+          id?: string
+          source_id: string
+          source_kind: string
+          target_id: string
+          target_kind: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          created_by?: string
+          description?: string
+          id?: string
+          source_id?: string
+          source_kind?: string
+          target_id?: string
+          target_kind?: string
+        }
+        Relationships: []
       }
       installments: {
         Row: {
@@ -838,6 +877,7 @@ export type Database = {
       }
       purchase_orders: {
         Row: {
+          archived_at: string | null
           created_at: string
           created_by: string | null
           doc_no: number
@@ -847,11 +887,14 @@ export type Database = {
           notes: string | null
           received_at: string | null
           status: string
+          supplier_approval_required: boolean
+          supplier_approved_at: string | null
           supplier_id: string
           total: number
           warehouse_id: string
         }
         Insert: {
+          archived_at?: string | null
           created_at?: string
           created_by?: string | null
           doc_no?: number
@@ -861,11 +904,14 @@ export type Database = {
           notes?: string | null
           received_at?: string | null
           status?: string
+          supplier_approval_required?: boolean
+          supplier_approved_at?: string | null
           supplier_id: string
           total?: number
           warehouse_id: string
         }
         Update: {
+          archived_at?: string | null
           created_at?: string
           created_by?: string | null
           doc_no?: number
@@ -875,6 +921,8 @@ export type Database = {
           notes?: string | null
           received_at?: string | null
           status?: string
+          supplier_approval_required?: boolean
+          supplier_approved_at?: string | null
           supplier_id?: string
           total?: number
           warehouse_id?: string
@@ -985,6 +1033,7 @@ export type Database = {
       sales: {
         Row: {
           actual_delivery_date: string | null
+          archived_at: string | null
           assembly_done: boolean
           assembly_fee: number
           assembly_required: boolean
@@ -993,6 +1042,7 @@ export type Database = {
           confirmed_at: string | null
           created_at: string
           created_by: string | null
+          customer_approval_required: boolean
           customer_id: string | null
           delivery_address: string | null
           delivery_date: string | null
@@ -1007,11 +1057,13 @@ export type Database = {
           shipping_fee: number
           status: string
           subtotal: number
+          supplier_approval_required: boolean
           total: number
           warehouse_id: string | null
         }
         Insert: {
           actual_delivery_date?: string | null
+          archived_at?: string | null
           assembly_done?: boolean
           assembly_fee?: number
           assembly_required?: boolean
@@ -1020,6 +1072,7 @@ export type Database = {
           confirmed_at?: string | null
           created_at?: string
           created_by?: string | null
+          customer_approval_required?: boolean
           customer_id?: string | null
           delivery_address?: string | null
           delivery_date?: string | null
@@ -1034,11 +1087,13 @@ export type Database = {
           shipping_fee?: number
           status?: string
           subtotal?: number
+          supplier_approval_required?: boolean
           total?: number
           warehouse_id?: string | null
         }
         Update: {
           actual_delivery_date?: string | null
+          archived_at?: string | null
           assembly_done?: boolean
           assembly_fee?: number
           assembly_required?: boolean
@@ -1047,6 +1102,7 @@ export type Database = {
           confirmed_at?: string | null
           created_at?: string
           created_by?: string | null
+          customer_approval_required?: boolean
           customer_id?: string | null
           delivery_address?: string | null
           delivery_date?: string | null
@@ -1061,6 +1117,7 @@ export type Database = {
           shipping_fee?: number
           status?: string
           subtotal?: number
+          supplier_approval_required?: boolean
           total?: number
           warehouse_id?: string | null
         }
@@ -1427,6 +1484,7 @@ export type Database = {
       }
       suppliers: {
         Row: {
+          active: boolean
           address: string | null
           balance: number
           contact_name: string | null
@@ -1439,6 +1497,7 @@ export type Database = {
           tax_no: string | null
         }
         Insert: {
+          active?: boolean
           address?: string | null
           balance?: number
           contact_name?: string | null
@@ -1451,6 +1510,7 @@ export type Database = {
           tax_no?: string | null
         }
         Update: {
+          active?: boolean
           address?: string | null
           balance?: number
           contact_name?: string | null
@@ -1602,6 +1662,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      archive_document: {
+        Args: { _archive?: boolean; _id: string; _kind: string }
+        Returns: undefined
+      }
       can_any: {
         Args: { _roles: Database["public"]["Enums"]["app_role"][] }
         Returns: boolean
@@ -1629,6 +1693,17 @@ export type Database = {
         Returns: boolean
       }
       is_staff: { Args: { _user_id: string }; Returns: boolean }
+      post_finance_transfer: {
+        Args: {
+          _amount: number
+          _description: string
+          _source_id: string
+          _source_kind: string
+          _target_id: string
+          _target_kind: string
+        }
+        Returns: string
+      }
       prepare_production: {
         Args: { _lines: Json; _sale: string }
         Returns: undefined
@@ -1639,8 +1714,20 @@ export type Database = {
         Args: { _id: string; _invoice: string }
         Returns: undefined
       }
+      set_approval_requirement: {
+        Args: { _audience: string; _required: boolean; _sale: string }
+        Returns: undefined
+      }
       set_order_status: {
         Args: { _id: string; _status: string }
+        Returns: undefined
+      }
+      set_purchase_approval: {
+        Args: { _approve?: boolean; _purchase: string; _required: boolean }
+        Returns: undefined
+      }
+      set_supplier_order_approval: {
+        Args: { _production: string; _required: boolean }
         Returns: undefined
       }
       start_stock_count: {
