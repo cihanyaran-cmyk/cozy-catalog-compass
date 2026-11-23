@@ -148,6 +148,20 @@
       "when": 1795421815035,
       "tag": "0020_guard_supplier_balance",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1795423388354,
+      "tag": "0021_partial_shipment_per_line_procurement",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1795423476534,
+      "tag": "0022_allow_partial_shipment_status",
+      "breakpoints": true
     }
   ]
 }

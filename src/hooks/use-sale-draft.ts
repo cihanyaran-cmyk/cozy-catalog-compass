@@ -12,7 +12,7 @@ const saleDraftSchema = z.object({
   delivery: z.string().default(""), due: z.string().default(""), notes: z.string().default(""),
   assembly_required: z.boolean().default(false),
   pays: z.array(z.object({ method: z.enum(["cash", "card", "transfer"]), amount: z.string() })).default([]),
-  customerApproval: z.boolean().default(true), supplierApproval: z.boolean().default(true),
+  customerApproval: z.boolean().default(true), supplierApproval: z.boolean().default(true), manualProcurement: z.boolean().default(false),
 });
 
 export type SaleDraft = z.infer<typeof saleDraftSchema>;

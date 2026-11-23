@@ -12,7 +12,7 @@ import { STATUS_LABELS, TRACK_STATUSES, isLate, todayIstanbul } from "@/lib/orde
 import { formatDate, formatDateTime } from "@/lib/format";
 
 type Sale = { id: string; status: string; delivery_date: string | null; actual_delivery_date: string | null; assigned_to: string | null; assembly_required: boolean; assembly_done: boolean; delivery_address: string | null };
-type Item = { id: string; quantity: number; delivered_qty: number; products: { name: string } | null };
+type Item = { id: string; quantity: number; delivered_qty: number; shipped_qty: number; products: { name: string } | null };
 
 export function OrderTracking({ sale, items }: { sale: Sale; items: Item[] }) {
   const qc = useQueryClient();
@@ -20,6 +20,11 @@ export function OrderTracking({ sale, items }: { sale: Sale; items: Item[] }) {
   const staff = useQuery({ queryKey: ["staff"], queryFn: async () => (await supabase.from("profiles").select("*").order("full_name")).data ?? [] });
   const hist = useQuery({ queryKey: ["status-hist", sale.id], queryFn: async () => (await supabase.from("order_status_history").select("*").eq("sale_id", sale.id).order("created_at")).data ?? [] });
   const dels = useQuery({ queryKey: ["deliveries", sale.id], queryFn: async () => (await supabase.from("deliveries").select("*").eq("sale_id", sale.id).order("created_at")).data ?? [] });
+  const supply = useQuery({ queryKey: ["supply-state", sale.id], queryFn: async () => (await supabase.from("production_lines").select("sale_item_id,production_id,production_orders(state)").in("sale_item_id", items.map((i) => i.id))).data ?? [], enabled: items.length > 0 });
+  const [shipQty, setShipQty] = useState<Record<string, string>>({});
+  const supplyOf = (id: string) => supply.data?.find((l) => l.sale_item_id === id);
+  const hasSupply = Boolean(supply.data?.length);
+  const readyToShip = (id: string) => { const l = supplyOf(id); return !l || ["ready", "received"].includes(l.production_orders?.state ?? ""); };
   const refresh = () => qc.invalidateQueries();
   const closed = sale.status === "cancelled" || sale.status === "delivered";
   const late = isLate(sale, todayIstanbul());
@@ -63,10 +68,15 @@ export function OrderTracking({ sale, items }: { sale: Sale; items: Item[] }) {
       <div>
         <Label>Parça bazında teslimat</Label>
         <div className="mt-2 divide-y rounded-md border">
-          {items.map((i) => { const rem = i.quantity - i.delivered_qty; return (
+          {items.map((i) => { const shipped = hasSupply ? i.shipped_qty : i.quantity; const rem = shipped - i.delivered_qty; const toShip = i.quantity - i.shipped_qty; return (
             <div key={i.id} className="flex flex-wrap items-center gap-3 p-3 text-sm">
               <span className="flex-1 font-medium">{i.products?.name}</span>
-              <span className={rem === 0 ? "text-success" : "text-muted-foreground"}>{i.delivered_qty} / {i.quantity} teslim</span>
+              {hasSupply && <span className="text-muted-foreground">{i.shipped_qty} / {i.quantity} sevk</span>}
+              <span className={i.delivered_qty === i.quantity ? "text-success" : "text-muted-foreground"}>{i.delivered_qty} / {i.quantity} teslim</span>
+              {hasSupply && toShip > 0 && !closed && (readyToShip(i.id) ? <>
+                <Input type="number" min="1" max={toShip} className="h-8 w-20" aria-label="Sevk adedi" value={shipQty[i.id] ?? String(toShip)} onChange={(e) => setShipQty({ ...shipQty, [i.id]: e.target.value })} />
+                <Button size="sm" onClick={() => run(supabase.rpc("ship_sale_items", { _sale: sale.id, _items: [{ sale_item_id: i.id, quantity: Number(shipQty[i.id] ?? toShip) }] }), "Hazır ürün sevk edildi")}>Sevk et</Button></>
+                : <span className="text-xs text-muted-foreground">Tedarikçide hazır değil</span>)}
               {rem > 0 && !closed && <>
                 <Input type="number" min="1" max={rem} className="h-8 w-20" value={qty[i.id] ?? String(rem)} onChange={(e) => setQty({ ...qty, [i.id]: e.target.value })} />
                 <Button size="sm" variant="outline" onClick={() => run(supabase.from("deliveries").insert({ sale_id: sale.id, sale_item_id: i.id, quantity: Number(qty[i.id] ?? rem) }), "Teslimat kaydedildi")}>Teslim et</Button></>}

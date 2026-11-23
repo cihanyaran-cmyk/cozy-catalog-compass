@@ -1000,6 +1000,7 @@ export type Database = {
           product_id: string
           quantity: number
           sale_id: string
+          shipped_qty: number
           unit_price: number
           vat_rate: number
         }
@@ -1012,6 +1013,7 @@ export type Database = {
           product_id: string
           quantity?: number
           sale_id: string
+          shipped_qty?: number
           unit_price?: number
           vat_rate?: number
         }
@@ -1024,6 +1026,7 @@ export type Database = {
           product_id?: string
           quantity?: number
           sale_id?: string
+          shipped_qty?: number
           unit_price?: number
           vat_rate?: number
         }
@@ -1097,6 +1100,7 @@ export type Database = {
           doc_type: string
           due_date: string | null
           id: string
+          manual_procurement: boolean
           notes: string | null
           paid: number
           sale_kind: string
@@ -1127,6 +1131,7 @@ export type Database = {
           doc_type?: string
           due_date?: string | null
           id?: string
+          manual_procurement?: boolean
           notes?: string | null
           paid?: number
           sale_kind?: string
@@ -1157,6 +1162,7 @@ export type Database = {
           doc_type?: string
           due_date?: string | null
           id?: string
+          manual_procurement?: boolean
           notes?: string | null
           paid?: number
           sale_kind?: string
@@ -1743,6 +1749,7 @@ export type Database = {
         Returns: boolean
       }
       is_staff: { Args: { _user_id: string }; Returns: boolean }
+      order_production_line: { Args: { _line: string }; Returns: string }
       post_finance_transfer: {
         Args: {
           _amount: number
@@ -1794,6 +1801,10 @@ export type Database = {
         Args: { _audience: string; _required: boolean; _sale: string }
         Returns: undefined
       }
+      set_manual_procurement: {
+        Args: { _manual: boolean; _sale: string }
+        Returns: undefined
+      }
       set_order_status: {
         Args: { _id: string; _status: string }
         Returns: undefined
@@ -1804,6 +1815,10 @@ export type Database = {
       }
       set_supplier_order_approval: {
         Args: { _production: string; _required: boolean }
+        Returns: undefined
+      }
+      ship_sale_items: {
+        Args: { _items: Json; _sale: string }
         Returns: undefined
       }
       start_stock_count: {

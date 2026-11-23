@@ -47,3 +47,5 @@ use the editor.
 - Product uploads use private Storage objects with expiring signed URLs and warehouse-role upload policies to keep catalog media staff-only.
 - Customer and supplier approval requirements are explicit document fields; bypassing approval never stamps a customer approval or supplier acceptance date.
 - The shared new quote/order/sale form persists its draft synchronously in user-scoped browser storage, hydrates only after mount, and clears only after successful document creation — preserves unfinished work across navigation without posting stock or balances.
+- Partial shipments go only through `ship_sale_items` (tracks `sale_items.shipped_qty`, receives that item's ready supplier purchase, issues only un-issued stock); deliveries of procured documents are capped by shipped quantity — avoids delivering goods not yet received.
+- `sales.manual_procurement` makes shortage lines wait for per-line `order_production_line` instead of auto-converting — lets staff approve supplier orders one by one.

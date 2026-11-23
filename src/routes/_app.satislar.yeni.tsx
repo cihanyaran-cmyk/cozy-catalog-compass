@@ -39,13 +39,13 @@ function NewSale() {
   const whs = useQuery({ queryKey: ["warehouses"], queryFn: async () => (await supabase.from("warehouses").select("*").order("created_at")).data ?? [] });
 
   const { customer, warehouse, kind, items, discount, shipping, assembly, delivery, due,
-    notes, assembly_required, pays, customerApproval, supplierApproval } = draft;
+    notes, assembly_required, pays, customerApproval, supplierApproval, manualProcurement } = draft;
   const setter = <K extends keyof SaleDraft>(field: K) => (value: SaleDraft[K]) => setField(field, value);
   const setCustomer = setter("customer"), setWarehouse = setter("warehouse"), setKind = setter("kind");
   const setItems = setter("items"), setDiscount = setter("discount"), setShipping = setter("shipping");
   const setAssembly = setter("assembly"), setDelivery = setter("delivery"), setDue = setter("due");
   const setNotes = setter("notes"), setAsmReq = setter("assembly_required"), setPays = setter("pays");
-  const setCustomerApproval = setter("customerApproval"), setSupplierApproval = setter("supplierApproval");
+  const setCustomerApproval = setter("customerApproval"), setSupplierApproval = setter("supplierApproval"), setManualProcurement = setter("manualProcurement");
   const [pick, setPick] = useState("");
   const [scan, setScan] = useState("");
   const [busy, setBusy] = useState(false);
@@ -73,7 +73,7 @@ function NewSale() {
     try {
       const result = await supabase.rpc("save_sale_document", { _as: as, _header: { customer_id: customer, warehouse_id: wh || null, sale_kind: kind,
         discount: Number(discount), shipping_fee: Number(shipping), assembly_fee: Number(assembly),
-        customer_approval_required: customerApproval, supplier_approval_required: supplierApproval, delivery_date: delivery || null, due_date: due || null, notes, assembly_required },
+        customer_approval_required: customerApproval, supplier_approval_required: supplierApproval, manual_procurement: manualProcurement, delivery_date: delivery || null, due_date: due || null, notes, assembly_required },
         _items: items.map(i => ({ ...i })), _payments: pays.filter(p => Number(p.amount) > 0).map(p => ({ method: p.method, amount: Number(p.amount) })) });
       if (result.error) throw result.error;
       const id = result.data;
@@ -103,7 +103,7 @@ function NewSale() {
                 <SelectContent>{whs.data?.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}</SelectContent></Select></div>
             <div className="space-y-2"><Label>Teslim tarihi</Label><Input type="date" value={delivery} onChange={(e) => setDelivery(e.target.value)} /></div>
             <div className="space-y-2"><Label>Vade tarihi</Label><Input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></div>
-            <div className="flex flex-wrap gap-4 sm:col-span-3"><label className="flex items-center gap-2 text-sm"><Switch checked={customerApproval} onCheckedChange={setCustomerApproval} aria-label="Müşteri onayı alınsın" />Müşteri onayı {customerApproval ? "alınsın" : "alınmasın"}</label><label className="flex items-center gap-2 text-sm"><Switch checked={supplierApproval} onCheckedChange={setSupplierApproval} aria-label="Tedarikçi onayı alınsın" />Tedarikçi onayı {supplierApproval ? "alınsın" : "alınmasın"}</label></div>
+            <div className="flex flex-wrap gap-4 sm:col-span-3"><label className="flex items-center gap-2 text-sm"><Switch checked={customerApproval} onCheckedChange={setCustomerApproval} aria-label="Müşteri onayı alınsın" />Müşteri onayı {customerApproval ? "alınsın" : "alınmasın"}</label><label className="flex items-center gap-2 text-sm"><Switch checked={supplierApproval} onCheckedChange={setSupplierApproval} aria-label="Tedarikçi onayı alınsın" />Tedarikçi onayı {supplierApproval ? "alınsın" : "alınmasın"}</label><label className="flex items-center gap-2 text-sm"><Switch checked={manualProcurement} onCheckedChange={setManualProcurement} aria-label="Tedarikçi siparişlerini tek tek onayla" />Tedarikçi siparişleri {manualProcurement ? "tek tek onaylansın" : "otomatik açılsın"}</label></div>
              <label className="flex items-center gap-2 text-sm sm:col-span-3"><Checkbox checked={assembly_required} onCheckedChange={(v) => setAsmReq(v === true)} />Montaj / kurulum gerekli</label>
           </div>
 
