@@ -63,3 +63,8 @@ Proje çok büyük olduğu için tek seferde değil, birbirine bağlı çalışa
 - [x] Banka, kasa, çek/senet ve giriş/çıkış başlıkları
 - [x] Hareket düzenleme ve silmede bakiye tutarlılığı
 - [x] Giderlerde tedarikçi ve yeni gider başlıkları
+
+## Stok eksiği ve müşteri sevkiyatı
+- [ ] Teklif, sipariş ve satışta eksik stok için müşteriyle bağlantılı tedarikçi siparişi
+- [ ] Sevkiyatta ilgili bekleyen alışın tek seferlik mal kabulü ve cari işlemesi
+- [ ] Stok, cari ve belge türleri için test ve giriş yapılarak kontrol
