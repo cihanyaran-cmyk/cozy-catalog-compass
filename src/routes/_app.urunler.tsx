@@ -49,6 +49,13 @@ function Products() {
   const [items, setItems] = useState<{ component_id: string; quantity: number }[]>([]);
   const [pick, setPick] = useState("");
   const [uploading, setUploading] = useState(false);
+  const [markup, setMarkup] = useState(() => typeof window === "undefined" ? "" : localStorage.getItem("ca-markup-pct") ?? "");
+  function nextCode() {
+    let best = 0, prefix = "U";
+    for (const p of list.data ?? []) { const m = /^(\D*)(\d+)$/.exec(p.code.trim()); if (m && Number(m[2]) > best) { best = Number(m[2]); prefix = m[1] ?? ""; } }
+    return `${prefix}${String(best + 1).padStart(4, "0")}`;
+  }
+  const withMarkup = (buy: string, pct: string) => pct === "" || buy === "" ? null : (Number(buy) * (1 + Number(pct) / 100)).toFixed(2);
   async function upload(file: File | undefined) {
     if (!file) return;
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024) { toast.error("JPG, PNG veya WebP seçin (en fazla 5 MB)."); return; }
@@ -93,7 +100,7 @@ function Products() {
 
   async function openEdit(p: Product | null) {
     setEditing(p);
-    if (!p) { setForm(empty); setItems([]); }
+    if (!p) { setForm({ ...empty, code: nextCode() }); setItems([]); }
     else {
       setForm({ code: p.code, barcode: p.barcode ?? "", name: p.name, brand: p.brand ?? "", model: p.model ?? "", category_id: p.category_id ?? "", supplier_id: p.supplier_id ?? "",
         color: p.color ?? "", fabric: p.fabric ?? "", dimensions: p.dimensions ?? "", purchase_price: String(p.purchase_price), sale_price: String(p.sale_price),
@@ -166,7 +173,8 @@ function Products() {
             <div className="space-y-2"><Label>Renk</Label><Input {...f("color")} /></div>
             <div className="space-y-2"><Label>Kumaş</Label><Input {...f("fabric")} /></div>
             <div className="space-y-2"><Label>Ölçü</Label><Input placeholder="ör. 220x90x85 cm" {...f("dimensions")} /></div>
-            <div className="space-y-2"><Label>Alış fiyatı (₺)</Label><Input type="number" step="0.01" min="0" {...f("purchase_price")} /></div>
+            <div className="space-y-2"><Label>Alış fiyatı (₺)</Label><Input type="number" step="0.01" min="0" value={form.purchase_price} onChange={(e) => { const v = e.target.value; const sp = withMarkup(v, markup); setForm({ ...form, purchase_price: v, ...(sp ? { sale_price: sp } : {}) }); }} /></div>
+            <div className="space-y-2"><Label>Kâr yüzdesi %</Label><Input type="number" step="0.01" placeholder="ör. 40" value={markup} onChange={(e) => { const v = e.target.value; setMarkup(v); localStorage.setItem("ca-markup-pct", v); const sp = withMarkup(form.purchase_price, v); if (sp) setForm({ ...form, sale_price: sp }); }} /></div>
             <div className="space-y-2"><Label>Satış fiyatı (₺, KDV dahil)</Label><Input type="number" step="0.01" min="0" {...f("sale_price")} /></div>
             <div className="space-y-2"><Label>KDV %</Label>
               <Select value={form.vat_rate} onValueChange={(v) => setForm({ ...form, vat_rate: v })}><SelectTrigger><SelectValue /></SelectTrigger>
