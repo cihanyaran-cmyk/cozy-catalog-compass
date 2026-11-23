@@ -127,6 +127,20 @@
       "when": 1795304363179,
       "tag": "0017_link_expense_supplier_names",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1795415491601,
+      "tag": "0018_sale_shortage_procurement_shipment_receipt",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1795415564891,
+      "tag": "0019_supplier_portal_shortage_quantity",
+      "breakpoints": true
     }
   ]
 }

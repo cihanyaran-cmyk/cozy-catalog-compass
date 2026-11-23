@@ -73,20 +73,13 @@ function NewSale() {
     if (as !== "quote" && paid > t.total + 0.001) { toast.error("Ödeme toplamı belge tutarını aşamaz."); return; }
     setBusy(true);
     try {
-      const h = await supabase.from("sales").insert({ customer_id: customer, warehouse_id: wh || null, sale_kind: kind, doc_type: "quote",
+      const result = await supabase.rpc("save_sale_document", { _as: as, _header: { customer_id: customer, warehouse_id: wh || null, sale_kind: kind,
         discount: Number(discount), shipping_fee: Number(shipping), assembly_fee: Number(assembly),
-        customer_approval_required: customerApproval, supplier_approval_required: supplierApproval, delivery_date: delivery || null, due_date: due || null, notes, assembly_required }).select("id").single();
-      if (h.error) throw h.error;
-      const id = h.data.id;
-      const r = await supabase.from("sale_items").insert(items.map((i) => ({ ...i, sale_id: id }))); if (r.error) throw r.error;
-      if (as !== "quote") {
-        const c = await supabase.rpc("confirm_sale", { _id: id, _as: as }); if (c.error) throw c.error;
-        const valid = pays.filter((p) => Number(p.amount) > 0);
-        if (valid.length) {
-          const pr = await supabase.from("payments").insert(valid.map((p) => ({ customer_id: customer, sale_id: id, method: p.method, amount: Number(p.amount), note: as === "order" ? "Kapora" : null })));
-          if (pr.error) throw pr.error;
-        }
-      }
+        customer_approval_required: customerApproval, supplier_approval_required: supplierApproval, delivery_date: delivery || null, due_date: due || null, notes, assembly_required },
+        _items: items.map(i => ({ ...i })), _payments: pays.filter(p => Number(p.amount) > 0).map(p => ({ method: p.method, amount: Number(p.amount) })) });
+      if (result.error) throw result.error;
+      const id = result.data;
+      if (!id) throw new Error("Belge kaydedilemedi");
       toast.success(as === "quote" ? "Teklif kaydedildi" : as === "order" ? "Sipariş oluşturuldu" : "Satış tamamlandı");
       nav({ to: "/satislar/$id", params: { id } });
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
@@ -167,7 +160,6 @@ function NewSale() {
             <Button size="lg" disabled={busy} onClick={() => save("sale")}>Satışı tamamla</Button>
             <Button variant="secondary" disabled={busy} onClick={() => save("order")}>Sipariş olarak kaydet</Button>
             <Button variant="outline" disabled={busy} onClick={() => save("quote")}>Teklif olarak kaydet</Button>
-            <p className="text-xs text-muted-foreground">Satış ve siparişte stok düşer ve kalan tutar müşterinin cari hesabına borç yazılır. Teklif stok ve cariyi etkilemez. Teslim tarihi veya montaj girilen satışlar teslimat takibine düşer.</p>
           </div>
         </div>
       </div>

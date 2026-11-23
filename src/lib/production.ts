@@ -3,6 +3,9 @@ import { z } from "zod";
 export const PRODUCTION_LABELS: Record<string, string> = {
   requested: "Tedarikçi onayı bekleniyor", accepted: "Üretim onaylandı", rejected: "Reddedildi", ready: "Ürün hazır", received: "Teslim alındı",
 };
+export function canShipProcurement(confirmed: boolean, states: string[]) {
+  return confirmed && states.length > 0 && states.every((state) => ["requested", "accepted", "ready", "received"].includes(state));
+}
 export function addDays(date: string, days: number) {
   const d = new Date(`${date}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);

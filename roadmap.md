@@ -65,6 +65,6 @@ Proje çok büyük olduğu için tek seferde değil, birbirine bağlı çalışa
 - [x] Giderlerde tedarikçi ve yeni gider başlıkları
 
 ## Stok eksiği ve müşteri sevkiyatı
-- [ ] Teklif, sipariş ve satışta eksik stok için müşteriyle bağlantılı tedarikçi siparişi
-- [ ] Sevkiyatta ilgili bekleyen alışın tek seferlik mal kabulü ve cari işlemesi
-- [ ] Stok, cari ve belge türleri için test ve giriş yapılarak kontrol
+- [x] Teklif, sipariş ve satışta eksik stok için müşteriyle bağlantılı tedarikçi siparişi
+- [x] Sevkiyatta ilgili bekleyen alışın tek seferlik mal kabulü ve cari işlemesi
+- [x] Stok, cari ve belge türleri için test ve giriş yapılarak kontrol

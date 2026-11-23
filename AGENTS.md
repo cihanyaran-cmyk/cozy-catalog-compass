@@ -34,7 +34,8 @@ use the editor.
 - Roles live only in `public.user_roles` checked via `has_role`/`is_staff` in RLS; first signup becomes admin via trigger — prevents privilege escalation.
 - Every business table gets an `audit_log` trigger (`log_change`) — all actions recorded per user.
 - Cross-module side effects (stock, balances) must be done in DB functions/triggers, not client code — keeps data consistent.
-- Production procurement uses separate workflow records linked to existing purchase orders; supplier debt posts only through existing goods receipt, and production stock issues only on shipment approval — avoids double posting and premature stock deductions.
+- Procurement uses customer-linked purchase workflows for shortages in every document type; shipment atomically receives pending linked purchases through the goods-receipt function and issues only stock not already issued for that document — prevents duplicate stock and supplier debt postings.
+- New sales documents, items, shortage procurement and payments use one role-checked database transaction — avoids partial documents when procurement or confirmation fails.
 - External customer/supplier portals use expiring, revocable SHA-256 hashed capabilities with audience-scoped database actions; raw secrets stay in URL fragments — prevents unrelated record access and query/referrer leaks.
 - Workflow notification delivery remains blocked until verified sending connections exist; never show generated portal links as sent messages — preserves truthful delivery state.
 - Messaging configuration is admin-only in both server functions and RLS; saved phone numbers are preferences, never connector credentials or proof of connection — avoids exposing or fabricating WhatsApp authorization.

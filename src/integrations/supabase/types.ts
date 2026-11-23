@@ -649,6 +649,7 @@ export type Database = {
           created_at: string
           deadline: string
           id: string
+          procurement_quantity: number
           production_id: string | null
           sale_item_id: string
           specifications: string
@@ -659,6 +660,7 @@ export type Database = {
           created_at?: string
           deadline: string
           id?: string
+          procurement_quantity?: number
           production_id?: string | null
           sale_item_id: string
           specifications?: string
@@ -669,6 +671,7 @@ export type Database = {
           created_at?: string
           deadline?: string
           id?: string
+          procurement_quantity?: number
           production_id?: string | null
           sale_item_id?: string
           specifications?: string
@@ -1731,6 +1734,7 @@ export type Database = {
         Args: { _hash: string; _production: string; _sale: string }
         Returns: undefined
       }
+      ensure_sale_procurement: { Args: { _sale: string }; Returns: undefined }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -1774,6 +1778,17 @@ export type Database = {
           _supplier?: string
         }
         Returns: undefined
+      }
+      sale_shortages: {
+        Args: { _sale: string }
+        Returns: {
+          quantity: number
+          sale_item_id: string
+        }[]
+      }
+      save_sale_document: {
+        Args: { _as: string; _header: Json; _items: Json; _payments?: Json }
+        Returns: string
       }
       set_approval_requirement: {
         Args: { _audience: string; _required: boolean; _sale: string }

@@ -1,5 +1,14 @@
 import { describe, it, expect } from "vitest";
-import { reminderDate, reminderDue, surveyDate, surveyDue } from "./production";
+import { canShipProcurement, reminderDate, reminderDue, surveyDate, surveyDue } from "./production";
+
+describe("Sevkiyatta tedarikçi mal kabulü", () => {
+  it("bekleyen tedarikçi siparişini sevkiyatta teslim alabilir", () => {
+    expect(canShipProcurement(true, ["requested", "accepted", "ready", "received"])).toBe(true);
+    expect(canShipProcurement(false, ["requested"])).toBe(false);
+    expect(canShipProcurement(true, ["rejected"])).toBe(false);
+    expect(canShipProcurement(true, [])).toBe(false);
+  });
+});
 
 describe("Üretim bildirim tarihleri", () => {
   it("termin tarihinden tam 5 gün önce hatırlatır", () => {
