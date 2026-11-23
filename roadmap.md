@@ -68,3 +68,6 @@ Proje çok büyük olduğu için tek seferde değil, birbirine bağlı çalışa
 - [x] Teklif, sipariş ve satışta eksik stok için müşteriyle bağlantılı tedarikçi siparişi
 - [x] Sevkiyatta ilgili bekleyen alışın tek seferlik mal kabulü ve cari işlemesi
 - [x] Stok, cari ve belge türleri için test ve giriş yapılarak kontrol
+
+## Satış taslağı
+- [x] Teklif, sipariş ve satış girişinde ürünlerin ve bilgilerin menüler arası korunması; test ve oturumlu kontrol

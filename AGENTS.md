@@ -46,3 +46,4 @@ use the editor.
 - Document removal archives records with restore controls and revokes portal capabilities, preserving posted stock and financial history.
 - Product uploads use private Storage objects with expiring signed URLs and warehouse-role upload policies to keep catalog media staff-only.
 - Customer and supplier approval requirements are explicit document fields; bypassing approval never stamps a customer approval or supplier acceptance date.
+- The shared new quote/order/sale form persists its draft synchronously in user-scoped browser storage, hydrates only after mount, and clears only after successful document creation — preserves unfinished work across navigation without posting stock or balances.

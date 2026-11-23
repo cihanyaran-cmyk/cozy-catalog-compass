@@ -1,6 +1,8 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { useAuth } from "@/lib/auth";
+import { useSaleDraft, type SaleDraft } from "@/hooks/use-sale-draft";
 import { toast } from "sonner";
 import { X, Plus } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -30,27 +32,23 @@ type Pay = { method: "cash" | "card" | "transfer"; amount: string };
 
 function NewSale() {
   const nav = useNavigate();
+  const { session } = useAuth();
+  const { draft, setField, clearDraft, ready } = useSaleDraft(session?.user.id);
   const customers = useQuery({ queryKey: ["customers"], queryFn: async () => (await supabase.from("customers").select("*").order("full_name")).data ?? [] });
   const products = useQuery({ queryKey: ["products"], queryFn: async () => (await supabase.from("products").select("*").eq("active", true).order("name")).data ?? [] });
   const whs = useQuery({ queryKey: ["warehouses"], queryFn: async () => (await supabase.from("warehouses").select("*").order("created_at")).data ?? [] });
 
-  const [customer, setCustomer] = useState("");
-  const [warehouse, setWarehouse] = useState("");
-  const [kind, setKind] = useState("retail");
-  const [items, setItems] = useState<DraftItem[]>([]);
+  const { customer, warehouse, kind, items, discount, shipping, assembly, delivery, due,
+    notes, assembly_required, pays, customerApproval, supplierApproval } = draft;
+  const setter = <K extends keyof SaleDraft>(field: K) => (value: SaleDraft[K]) => setField(field, value);
+  const setCustomer = setter("customer"), setWarehouse = setter("warehouse"), setKind = setter("kind");
+  const setItems = setter("items"), setDiscount = setter("discount"), setShipping = setter("shipping");
+  const setAssembly = setter("assembly"), setDelivery = setter("delivery"), setDue = setter("due");
+  const setNotes = setter("notes"), setAsmReq = setter("assembly_required"), setPays = setter("pays");
+  const setCustomerApproval = setter("customerApproval"), setSupplierApproval = setter("supplierApproval");
   const [pick, setPick] = useState("");
   const [scan, setScan] = useState("");
-  const [discount, setDiscount] = useState("0");
-  const [shipping, setShipping] = useState("0");
-  const [assembly, setAssembly] = useState("0");
-  const [delivery, setDelivery] = useState("");
-  const [due, setDue] = useState("");
-  const [notes, setNotes] = useState("");
-  const [assembly_required, setAsmReq] = useState(false);
-  const [pays, setPays] = useState<Pay[]>([]);
   const [busy, setBusy] = useState(false);
-  const [customerApproval, setCustomerApproval] = useState(true);
-  const [supplierApproval, setSupplierApproval] = useState(true);
 
   const wh = warehouse || whs.data?.[0]?.id || "";
   const t = saleTotals(items, Number(discount), Number(shipping), Number(assembly));
@@ -80,10 +78,13 @@ function NewSale() {
       if (result.error) throw result.error;
       const id = result.data;
       if (!id) throw new Error("Belge kaydedilemedi");
+      clearDraft();
       toast.success(as === "quote" ? "Teklif kaydedildi" : as === "order" ? "Sipariş oluşturuldu" : "Satış tamamlandı");
       nav({ to: "/satislar/$id", params: { id } });
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
   }
+
+  if (!ready) return <div className="py-10 text-center text-muted-foreground">Taslak yükleniyor…</div>;
 
   return (
     <div>
