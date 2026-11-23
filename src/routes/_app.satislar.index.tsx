@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ArchiveButton } from "@/components/app/ArchiveButton";
-import { Plus } from "lucide-react";
+import { Plus, Download } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader } from "@/components/app/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatTL, formatDate } from "@/lib/format";
 import { DOC_LABELS } from "@/lib/sales";
+import { downloadCsv } from "@/lib/reports";
 
 export const Route = createFileRoute("/_app/satislar/")({
   head: () => ({ meta: [
@@ -33,7 +34,9 @@ function SalesList() {
     (!term || String(s.doc_no).includes(term) || (s.customers?.full_name ?? "").toLocaleLowerCase("tr").includes(term)));
   return (
     <div>
-      <PageHeader title="Satışlar" description={`${rows.length} belge`} actions={<Button asChild><Link to="/satislar/yeni"><Plus />Yeni Satış</Link></Button>} />
+      <PageHeader title="Satışlar" description={`${rows.length} belge`} actions={<>
+        <Button variant="outline" disabled={rows.length === 0} onClick={() => downloadCsv(`satislar_${type}.csv`, ["No", "Tarih", "Tür", "Müşteri", "Tutar", "Tahsil Edilen", "Kalan", "Durum"], rows.map((s) => [s.doc_no, formatDate(s.created_at), DOC_LABELS[s.doc_type], s.customers?.full_name ?? "", Number(s.total), Number(s.paid), s.doc_type === "quote" ? "" : Number(s.total) - Number(s.paid), s.archived_at ? "Arşiv" : s.status]))}><Download />Excel</Button>
+        <Button asChild><Link to="/satislar/yeni"><Plus />Yeni Satış</Link></Button></>} />
       <div className="mb-4 flex flex-wrap gap-3">
         <Tabs value={type} onValueChange={setType}><TabsList><TabsTrigger value="all">Tümü</TabsTrigger><TabsTrigger value="quote">Teklifler</TabsTrigger><TabsTrigger value="order">Siparişler</TabsTrigger><TabsTrigger value="sale">Satışlar</TabsTrigger><TabsTrigger value="archived">Arşiv</TabsTrigger></TabsList></Tabs>
         <Input className="max-w-xs" placeholder="Belge no veya müşteri" value={q} onChange={(e) => setQ(e.target.value)} />
