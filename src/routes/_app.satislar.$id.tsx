@@ -2,7 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { PaymentEditButton } from "@/components/app/PaymentEditButton";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Printer } from "lucide-react";
+import { Pencil, Printer } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -12,7 +12,6 @@ import { OrderTracking } from "@/components/app/OrderTracking";
 import { InstallmentPlan } from "@/components/app/InstallmentPlan";
 import { ApprovalControls } from "@/components/app/ApprovalControls";
 import { ArchiveButton } from "@/components/app/ArchiveButton";
-import { OrderEditDialog } from "@/components/app/OrderEditDialog";
 import { ProductionWorkflow } from "@/components/app/ProductionWorkflow";
 import { formatTL, formatDate, formatDateTime } from "@/lib/format";
 import { DOC_LABELS, METHOD_LABELS } from "@/lib/sales";
@@ -57,7 +56,7 @@ function SaleDetail() {
           {!s.archived_at && s.doc_type === "quote" && <><Button variant="secondary" onClick={() => confirm("order")}>Stoktan siparişe dönüştür</Button><Button onClick={() => confirm("sale")}>Satışa dönüştür</Button>
             </>}
           {!s.archived_at && s.doc_type === "order" && <Button onClick={() => confirm("sale")}>Satışa dönüştür</Button>}
-          {!s.archived_at && s.confirmed_at && !["delivered","cancelled","completed"].includes(s.status) && <OrderEditDialog sale={s} items={items.data ?? []} />}
+          {!s.archived_at && s.confirmed_at && !["delivered","cancelled","completed"].includes(s.status) && <Button variant="outline" onClick={() => nav({ to: "/satislar/yeni", search: { edit: id } })}><Pencil />Düzenle</Button>}
           <ArchiveButton kind="sale" id={id} archived={Boolean(s.archived_at)} onDone={() => nav({ to: "/satislar" })} />
           <Button variant="outline" onClick={() => window.print()}><Printer />Yazdır</Button>
         </div>
