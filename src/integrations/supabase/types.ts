@@ -262,6 +262,7 @@ export type Database = {
           balance: number
           branch_id: string | null
           city: string | null
+          country: string | null
           created_at: string
           created_by: string | null
           district: string | null
@@ -279,6 +280,7 @@ export type Database = {
           balance?: number
           branch_id?: string | null
           city?: string | null
+          country?: string | null
           created_at?: string
           created_by?: string | null
           district?: string | null
@@ -296,6 +298,7 @@ export type Database = {
           balance?: number
           branch_id?: string | null
           city?: string | null
+          country?: string | null
           created_at?: string
           created_by?: string | null
           district?: string | null
