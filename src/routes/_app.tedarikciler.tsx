@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2 } from "lucide-react";
+import { Plus, Pencil, Trash2, Search } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { PageHeader } from "@/components/app/PageHeader";
@@ -42,6 +42,7 @@ function Suppliers() {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Tables<"suppliers"> | null>(null);
   const [form, setForm] = useState(empty);
+  const [q, setQ] = useState("");
   const list = useQuery({ queryKey: ["suppliers"], queryFn: async () => (await supabase.from("suppliers").select("*").order("name")).data ?? [] });
   const save = useMutation({
     mutationFn: async () => {
@@ -57,15 +58,27 @@ function Suppliers() {
     onError: (e: Error) => toast.error(e.message),
   });
   const f = (k: keyof typeof empty) => ({ value: form[k], onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm({ ...form, [k]: e.target.value }) });
+  const term = q.trim().toLocaleLowerCase("tr");
+  const rows = (list.data ?? []).filter((s) =>
+    (activity === "all" || s.active === (activity === "active")) &&
+    (!term || s.name.toLocaleLowerCase("tr").includes(term) || (s.contact_name ?? "").toLocaleLowerCase("tr").includes(term) ||
+      (s.phone ?? "").includes(term) || (s.email ?? "").toLocaleLowerCase("tr").includes(term) || (s.tax_no ?? "").includes(term)));
   return (
     <div>
-      <PageHeader title="Tedarikçiler" description={`${list.data?.length ?? 0} tedarikçi`} actions={canWrite && <Button onClick={() => { setEditing(null); setForm(empty); setOpen(true); }}><Plus />Yeni Tedarikçi</Button>} />
-      <StatusSelect value={activity} onValueChange={setActivity}><StatusTrigger className="mb-4 w-40"><StatusValue /></StatusTrigger><StatusContent><StatusItem value="active">Aktif cariler</StatusItem><StatusItem value="passive">Pasif cariler</StatusItem><StatusItem value="all">Tüm cariler</StatusItem></StatusContent></StatusSelect>
+      <PageHeader title="Tedarikçiler" description={`${rows.length} tedarikçi`} actions={canWrite && <Button onClick={() => { setEditing(null); setForm(empty); setOpen(true); }}><Plus />Yeni Tedarikçi</Button>} />
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <StatusSelect value={activity} onValueChange={setActivity}><StatusTrigger className="w-40"><StatusValue /></StatusTrigger><StatusContent><StatusItem value="active">Aktif cariler</StatusItem><StatusItem value="passive">Pasif cariler</StatusItem><StatusItem value="all">Tüm cariler</StatusItem></StatusContent></StatusSelect>
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input className="w-full max-w-xs pl-9" placeholder="Firma, yetkili, telefon, e-posta veya vergi no ara…" value={q} onChange={(e) => setQ(e.target.value)} />
+        </div>
+        {term && <Button variant="ghost" size="sm" onClick={() => setQ("")}>Aramayı temizle</Button>}
+      </div>
       <div className="rounded-lg border bg-card"><Table>
         <TableHeader><TableRow><TableHead>Firma</TableHead><TableHead>Yetkili</TableHead><TableHead>Telefon</TableHead><TableHead className="text-right">Borcumuz</TableHead><TableHead /></TableRow></TableHeader>
         <TableBody>
-          {(list.data ?? []).length === 0 && <TableRow><TableCell colSpan={5} className="py-10 text-center text-muted-foreground">Henüz tedarikçi yok.</TableCell></TableRow>}
-          {list.data?.filter(s => activity === "all" || s.active === (activity === "active")).map((s) => (
+          {rows.length === 0 && <TableRow><TableCell colSpan={5} className="py-10 text-center text-muted-foreground">{term ? "Aramanızla eşleşen tedarikçi bulunamadı." : "Henüz tedarikçi yok."}</TableCell></TableRow>}
+          {rows.map((s) => (
             <TableRow key={s.id}><TableCell className="font-medium"><Link to="/tedarikci-cari/$id" params={{ id: s.id }} className="text-primary hover:underline">{s.name}</Link></TableCell><TableCell>{s.contact_name}</TableCell><TableCell>{s.phone}</TableCell>
               <TableCell className="text-right">{formatTL(s.balance)}</TableCell>
               <TableCell className="whitespace-nowrap text-right"><Button asChild variant="outline" size="sm" className="mr-2"><Link to="/tedarikci-cari/$id" params={{ id: s.id }}>Siparişler / Cari</Link></Button>{canWrite && <>
