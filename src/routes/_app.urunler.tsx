@@ -50,6 +50,10 @@ function Products() {
   const [pick, setPick] = useState("");
   const [uploading, setUploading] = useState(false);
   const [markup, setMarkup] = useState(() => typeof window === "undefined" ? "65" : localStorage.getItem("ca-markup-pct") ?? "65");
+  const [showBuy, setShowBuy] = useState(() => typeof window === "undefined" ? true : localStorage.getItem("ca-col-buy") !== "0");
+  const [showProfit, setShowProfit] = useState(() => typeof window === "undefined" ? true : localStorage.getItem("ca-col-profit") !== "0");
+  const toggleBuy = () => setShowBuy((v) => { localStorage.setItem("ca-col-buy", v ? "0" : "1"); return !v; });
+  const toggleProfit = () => setShowProfit((v) => { localStorage.setItem("ca-col-profit", v ? "0" : "1"); return !v; });
   function nextCode() {
     let best = 0, prefix = "U";
     for (const p of list.data ?? []) { const m = /^(\D*)(\d+)$/.exec(p.code.trim()); if (m && Number(m[2]) > best) { best = Number(m[2]); prefix = m[1] ?? ""; } }
@@ -133,11 +137,13 @@ function Products() {
         <Input className="max-w-xs" placeholder="Ad, kod, barkod, marka…" value={q} onChange={(e) => setQ(e.target.value)} />
         <Select value={cat} onValueChange={setCat}><SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
           <SelectContent><SelectItem value="all">Tüm kategoriler</SelectItem>{cats.data?.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}</SelectContent></Select>
+        <label className="flex items-center gap-2 text-sm"><Checkbox checked={showBuy} onCheckedChange={toggleBuy} />Alış fiyatı</label>
+        <label className="flex items-center gap-2 text-sm"><Checkbox checked={showProfit} onCheckedChange={toggleProfit} />Kârlılık</label>
       </div>
       <div className="rounded-lg border bg-card">
         <Table>
           <TableHeader><TableRow><TableHead>Kod</TableHead><TableHead>Ürün</TableHead><TableHead className="hidden md:table-cell">Varyant</TableHead>
-            <TableHead className="text-right">Satış</TableHead><TableHead className="hidden lg:table-cell text-right">Kâr</TableHead><TableHead className="text-right">Stok</TableHead><TableHead /></TableRow></TableHeader>
+            {showBuy && <TableHead className="text-right">Alış</TableHead>}<TableHead className="text-right">Satış</TableHead>{showProfit && <TableHead className="hidden lg:table-cell text-right">Kâr</TableHead>}<TableHead className="text-right">Stok</TableHead><TableHead /></TableRow></TableHeader>
           <TableBody>
             {rows.length === 0 && <TableRow><TableCell colSpan={7} className="py-10 text-center text-muted-foreground">{list.isLoading ? "Yükleniyor…" : "Ürün bulunamadı."}</TableCell></TableRow>}
             {rows.map((p) => { const t = total(p.id); const pr = profitOf(p.purchase_price, p.sale_price, p.vat_rate); return (
@@ -146,8 +152,9 @@ function Products() {
                 <TableCell><div className="flex items-center gap-2 font-medium">{p.image_url && <ProductImage value={p.image_url} alt={p.name} className="h-8 w-8 rounded object-cover" />}{p.name}{p.is_set && <Badge variant="secondary">Takım</Badge>}</div>
                   <div className="text-xs text-muted-foreground">{[p.brand, p.model].filter(Boolean).join(" ")}</div></TableCell>
                 <TableCell className="hidden md:table-cell text-sm text-muted-foreground">{[p.color, p.fabric, p.dimensions].filter(Boolean).join(" · ")}</TableCell>
+                {showBuy && <TableCell className="text-right">{formatTL(p.purchase_price)}</TableCell>}
                 <TableCell className="text-right">{formatTL(p.sale_price)}</TableCell>
-                <TableCell className="hidden lg:table-cell text-right">{formatTL(pr.amount)} <span className="text-xs text-muted-foreground">%{pr.margin.toFixed(0)}</span></TableCell>
+                {showProfit && <TableCell className="hidden lg:table-cell text-right">{formatTL(pr.amount)} <span className="text-xs text-muted-foreground">%{pr.margin.toFixed(0)}</span></TableCell>}
                 <TableCell className={`text-right font-medium ${!p.is_set && t <= p.min_stock ? "text-destructive" : ""}`}>{p.is_set ? "—" : t}</TableCell>
                 <TableCell className="whitespace-nowrap text-right">{canWrite && <>
                   <Button size="icon" variant="ghost" aria-label="Düzenle" onClick={() => openEdit(p)}><Pencil /></Button>
