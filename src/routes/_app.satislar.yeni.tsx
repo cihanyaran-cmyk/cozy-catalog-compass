@@ -42,18 +42,20 @@ function NewSale() {
   const [locked, setLocked] = useState<Record<string, number>>({});
   const [docNo, setDocNo] = useState("");
   const [paidBefore, setPaidBefore] = useState(0);
+  const [editNames, setEditNames] = useState<Record<string, string>>({});
   useEffect(() => {
     if (!edit) { setEditDraft(null); return; }
     (async () => {
       const [{ data: s }, { data: its }] = await Promise.all([
         supabase.from("sales").select("*").eq("id", edit).single(),
-        supabase.from("sale_items").select("*").eq("sale_id", edit).order("created_at"),
+        supabase.from("sale_items").select("*, products(name)").eq("sale_id", edit),
       ]);
       if (!s) { toast.error("Belge bulunamadı"); return; }
       setPaidBefore(Number(s.paid ?? 0)); setDocNo(String((s as Record<string, unknown>)["doc_no"] ?? ""));
       const lk: Record<string, number> = {};
       (its ?? []).forEach((i) => { lk[i.id] = Math.max(Number(i.delivered_qty ?? 0), Number((i as Record<string, unknown>)["shipped_qty"] ?? 0)); });
       setLocked(lk);
+      setEditNames(Object.fromEntries((its ?? []).map((i) => [i.product_id, (i.products as { name?: string } | null)?.name ?? ""])));
       setEditDraft({ ...saved.draft, customer: s.customer_id ?? "", warehouse: s.warehouse_id ?? "", kind: s.sale_kind ?? "retail",
         items: (its ?? []).map((i) => ({ id: i.id, product_id: i.product_id, quantity: i.quantity, unit_price: Number(i.unit_price), discount_pct: Number(i.discount_pct), vat_rate: Number(i.vat_rate), description: i.description ?? "" })) as SaleDraft["items"],
         discount: String(s.discount ?? 0), shipping: String(s.shipping_fee ?? 0), assembly: String(s.assembly_fee ?? 0),
@@ -84,7 +86,7 @@ function NewSale() {
   const wh = warehouse || whs.data?.[0]?.id || "";
   const t = saleTotals(items, Number(discount), Number(shipping), Number(assembly));
   const paid = pays.reduce((a, p) => a + Number(p.amount || 0), 0);
-  const pName = (id: string) => products.data?.find((p) => p.id === id)?.name ?? "";
+  const pName = (id: string) => products.data?.find((p) => p.id === id)?.name ?? editNames[id] ?? "";
 
   function addProduct(id: string) {
     const p = products.data?.find((x) => x.id === id);
