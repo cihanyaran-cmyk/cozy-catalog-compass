@@ -17,6 +17,7 @@ import { PurchaseApproval } from "@/components/app/PurchaseApproval";
 import { Switch } from "@/components/ui/switch";
 import { ArchiveButton } from "@/components/app/ArchiveButton";
 import { PRODUCTION_LABELS } from "@/lib/production";
+import { ProductPicker } from "@/components/app/ProductPicker";
 
 export const Route = createFileRoute("/_app/alislar")({
   head: () => ({ meta: [
@@ -132,8 +133,14 @@ function Purchases() {
           <div className="space-y-2">
             {lines.map((l, i) => (
               <div key={i} className="flex gap-2">
-                <Select value={l.product_id} onValueChange={(v) => setLine(i, "product_id", v)}><SelectTrigger className="flex-1"><SelectValue placeholder="Ürün" /></SelectTrigger>
-                  <SelectContent>{products.data?.map((p) => <SelectItem key={p.id} value={p.id}>{p.code} — {p.name}</SelectItem>)}</SelectContent></Select>
+                <ProductPicker
+                  className="flex-1"
+                  placeholder="Ürün (ad veya kod)"
+                  products={products.data ?? []}
+                  selectedLabel={products.data?.find((p) => p.id === l.product_id)?.name ?? null}
+                  onPick={(id) => setLine(i, "product_id", id)}
+                  priceLabel={(p) => formatTL(p.purchase_price)}
+                />
                 <Input className="w-20" type="number" min="1" value={l.quantity} onChange={(e) => setLine(i, "quantity", e.target.value)} aria-label="Adet" />
                 <Input className="w-32" type="number" min="0" step="0.01" placeholder="Birim alış ₺" value={l.unit_cost} onChange={(e) => setLine(i, "unit_cost", e.target.value)} />
                 <Button size="icon" variant="ghost" aria-label="Satırı sil" onClick={() => setLines(lines.filter((_, j) => j !== i))}><Trash2 /></Button>

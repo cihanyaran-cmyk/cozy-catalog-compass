@@ -15,6 +15,7 @@ import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { formatTL } from "@/lib/format";
+import { ProductPicker } from "@/components/app/ProductPicker";
 import { lineTotal, saleTotals, METHOD_LABELS, type DraftItem } from "@/lib/sales";
 
 export const Route = createFileRoute("/_app/satislar/yeni")({
@@ -46,7 +47,6 @@ function NewSale() {
   const setAssembly = setter("assembly"), setDelivery = setter("delivery"), setDue = setter("due");
   const setNotes = setter("notes"), setAsmReq = setter("assembly_required"), setPays = setter("pays");
   const setCustomerApproval = setter("customerApproval"), setSupplierApproval = setter("supplierApproval"), setManualProcurement = setter("manualProcurement");
-  const [pick, setPick] = useState("");
   const [scan, setScan] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -112,8 +112,13 @@ function NewSale() {
               <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); const p = products.data?.find((x) => x.barcode === scan.trim() || x.code === scan.trim()); if (p) { addProduct(p.id); setScan(""); } else toast.error("Ürün bulunamadı"); }}>
                 <Input className="w-48" placeholder="Barkod / kod okut" value={scan} onChange={(e) => setScan(e.target.value)} />
               </form>
-              <Select value={pick} onValueChange={(v) => { addProduct(v); setPick(""); }}><SelectTrigger className="min-w-64 flex-1"><SelectValue placeholder="Ürün ekle" /></SelectTrigger>
-                <SelectContent>{products.data?.map((p) => <SelectItem key={p.id} value={p.id}>{p.code} — {p.name} ({formatTL(p.sale_price)})</SelectItem>)}</SelectContent></Select>
+              <ProductPicker
+                className="min-w-64 flex-1"
+                placeholder="Ürün ekle (ad veya kod yazın)"
+                products={products.data ?? []}
+                onPick={addProduct}
+                priceLabel={(p) => formatTL(p.sale_price)}
+              />
             </div>
             {items.length === 0 ? <p className="py-6 text-center text-sm text-muted-foreground">Henüz ürün eklenmedi.</p> : (
               <div className="space-y-3">
