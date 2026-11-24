@@ -1795,6 +1795,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      revise_payment: {
+        Args: { _amount: number; _date: string; _id: string; _kind: string }
+        Returns: undefined
+      }
       sale_shortages: {
         Args: { _sale: string }
         Returns: {
@@ -1808,6 +1812,10 @@ export type Database = {
       }
       set_approval_requirement: {
         Args: { _audience: string; _required: boolean; _sale: string }
+        Returns: undefined
+      }
+      set_cash_movement_date: {
+        Args: { _date: string; _id: string }
         Returns: undefined
       }
       set_manual_procurement: {

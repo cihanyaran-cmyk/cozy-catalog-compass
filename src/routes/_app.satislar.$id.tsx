@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { PaymentEditButton } from "@/components/app/PaymentEditButton";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Printer } from "lucide-react";
@@ -103,7 +104,7 @@ function SaleDetail() {
       {!s.archived_at && s.doc_type !== "quote" && (
         <div className="mt-6 space-y-3 rounded-lg border bg-card p-5 print:hidden">
           <h2 className="font-display text-lg font-semibold">Tahsilatlar</h2>
-          {pays.data?.map((p) => <div key={p.id} className="flex justify-between text-sm"><span>{formatDateTime(p.created_at)} · {METHOD_LABELS[p.method]}{p.note ? ` · ${p.note}` : ""}</span><span>{formatTL(p.amount)}</span></div>)}
+          {pays.data?.map((p) => <div key={p.id} className="flex justify-between text-sm"><span>{formatDateTime(p.created_at)} · {METHOD_LABELS[p.method]}{p.note ? ` · ${p.note}` : ""}</span><span className="flex items-center gap-1">{formatTL(p.amount)}<PaymentEditButton kind="customer" id={p.id} amount={Number(p.amount)} createdAt={p.created_at} /></span></div>)}
           {rem > 0 && s.customer_id && <PaymentForm customerId={s.customer_id} saleId={id} suggested={rem} />}
         </div>
       )}

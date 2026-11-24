@@ -16,7 +16,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 type Movement = Tables<"cash_movements">;
-const emptyForm = { account_id: "", direction: "out", category: "Diğer", amount: "", description: "", supplier_id: "none", due_date: "", document_no: "" };
+const emptyForm = { account_id: "", direction: "out", category: "Diğer", amount: "", description: "", supplier_id: "none", due_date: "", document_no: "", date: "" };
 const sections = [{ key: "bank", label: "Banka", icon: Landmark }, { key: "cash", label: "Kasa", icon: Wallet }, { key: "instruments", label: "Çek / Senet", icon: FileText }, { key: "in", label: "Girenler", icon: ArrowDownLeft }, { key: "out", label: "Çıkanlar", icon: ArrowUpRight }];
 
 export function CashWorkspace() {
@@ -68,7 +68,7 @@ export function CashWorkspace() {
     setOpen(true);
   }
   function startEdit(m: Movement) {
-    setEditing(m); setForm({ account_id: m.account_id, direction: m.direction, category: m.category, amount: String(m.amount), description: m.description ?? "", supplier_id: m.supplier_id ?? "none", due_date: m.due_date ?? "", document_no: m.document_no ?? "" }); setOpen(true);
+    setEditing(m); setForm({ account_id: m.account_id, direction: m.direction, category: m.category, amount: String(m.amount), description: m.description ?? "", supplier_id: m.supplier_id ?? "none", due_date: m.due_date ?? "", document_no: m.document_no ?? "", date: new Date(m.created_at).toLocaleDateString("sv-SE", { timeZone: "Europe/Istanbul" }) }); setOpen(true);
   }
   async function revise(m: Movement, cancel: boolean) {
     const supplier = cancel ? m.supplier_id : form.supplier_id === "none" ? null : form.supplier_id;
@@ -82,8 +82,9 @@ export function CashWorkspace() {
     if (isInstrument && (!form.due_date || !form.document_no.trim())) { toast.error("Çek/senet için belge numarası ve vade girin."); return; }
     setBusy(true);
     try {
-      const result = editing ? await revise(editing, false) : await supabase.from("cash_movements").insert({ account_id: form.account_id, direction: form.direction, category: form.category, amount: Number(form.amount), description: form.description || null, supplier_id: form.direction === "out" && form.supplier_id !== "none" ? form.supplier_id : null, due_date: form.due_date || null, document_no: form.document_no || null });
+      const result = editing ? await revise(editing, false) : await supabase.from("cash_movements").insert({ account_id: form.account_id, direction: form.direction, category: form.category, amount: Number(form.amount), description: form.description || null, supplier_id: form.direction === "out" && form.supplier_id !== "none" ? form.supplier_id : null, due_date: form.due_date || null, document_no: form.document_no || null, ...(form.date ? { created_at: new Date(`${form.date}T12:00:00+03:00`).toISOString() } : {}) });
       if (result.error) throw result.error;
+      if (editing && form.date && form.date !== new Date(editing.created_at).toLocaleDateString("sv-SE", { timeZone: "Europe/Istanbul" })) { const d = await supabase.rpc("set_cash_movement_date", { _id: editing.id, _date: form.date }); if (d.error) throw d.error; }
       toast.success(editing ? "Hareket güncellendi" : "Hareket kaydedildi"); setOpen(false); await qc.invalidateQueries();
     } catch (e) { toast.error(e instanceof Error ? e.message : "İşlem kaydedilemedi."); } finally { setBusy(false); }
   }
@@ -117,6 +118,7 @@ export function CashWorkspace() {
     <Dialog open={open} onOpenChange={value => { if (!busy) setOpen(value); }}><DialogContent className="max-h-[90dvh] overflow-y-auto"><DialogHeader><DialogTitle>{editing ? "Hareketi düzenle" : "Yeni giriş / çıkış"}</DialogTitle><DialogDescription>{linked ? "Bağlı tahsilat, ödeme veya virman tutarı da güncellenir." : "Kasa, banka veya çek/senet kaydı"}</DialogDescription></DialogHeader><form onSubmit={save} className="grid gap-4 sm:grid-cols-2">
       <div className="space-y-2"><Label>Hesap</Label><Select value={form.account_id} disabled={linked} onValueChange={account_id => setForm({ ...form, account_id })}><SelectTrigger className="w-full" aria-label="Hareket hesabı"><SelectValue placeholder="Hesap seçin" /></SelectTrigger><SelectContent>{accounts.data?.filter(a => a.active || a.id === form.account_id).map(a => <SelectItem key={a.id} value={a.id}>{CASH_ACCOUNT_LABELS[a.kind]} · {a.name}</SelectItem>)}</SelectContent></Select></div>
       <div className="space-y-2"><Label>Hareket türü</Label><Select value={form.direction} disabled={linked} onValueChange={direction => setForm({ ...form, direction, supplier_id: direction === "in" ? "none" : form.supplier_id })}><SelectTrigger aria-label="Hareket yönü"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="in">Giriş</SelectItem><SelectItem value="out">Çıkış / Gider</SelectItem></SelectContent></Select></div>
+      <div className="space-y-2"><Label htmlFor="cash-date">Tarih</Label><Input id="cash-date" type="date" value={form.date} onChange={e => setForm({ ...form, date: e.target.value })} /></div>
       <div className="space-y-2"><Label htmlFor="cash-amount">Tutar ₺</Label><Input id="cash-amount" type="number" min="0.01" step="0.01" required value={form.amount} onChange={e => setForm({ ...form, amount: e.target.value })} /></div>
       <div className="space-y-2"><Label>Başlık</Label><Select value={form.category} onValueChange={category => setForm({ ...form, category })}><SelectTrigger aria-label="Gider başlığı"><SelectValue /></SelectTrigger><SelectContent>{catNames.map(name => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent></Select></div>
       {form.direction === "out" && <div className="space-y-2 sm:col-span-2"><Label>Tedarikçi</Label><Select value={form.supplier_id} disabled={linked} onValueChange={supplier_id => setForm({ ...form, supplier_id })}><SelectTrigger aria-label="Gider tedarikçisi"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">Tedarikçi seçilmedi</SelectItem>{suppliers.data?.filter(s => s.active || s.id === form.supplier_id).map(s => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}</SelectContent></Select></div>}
