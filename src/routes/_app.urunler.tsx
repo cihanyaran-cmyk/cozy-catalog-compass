@@ -35,7 +35,7 @@ export const Route = createFileRoute("/_app/urunler")({
 });
 
 const empty = { code: "", barcode: "", name: "", brand: "", model: "", category_id: "", supplier_id: "", color: "", fabric: "", dimensions: "",
-  purchase_price: "0", sale_price: "0", vat_rate: "20", min_stock: "0", image_url: "", is_set: false, notes: "" };
+  purchase_price: "0", sale_price: "0", vat_rate: "0", min_stock: "0", image_url: "", is_set: false, notes: "" };
 
 function Products() {
   const { hasRole } = useAuth();
@@ -49,13 +49,13 @@ function Products() {
   const [items, setItems] = useState<{ component_id: string; quantity: number }[]>([]);
   const [pick, setPick] = useState("");
   const [uploading, setUploading] = useState(false);
-  const [markup, setMarkup] = useState(() => typeof window === "undefined" ? "" : localStorage.getItem("ca-markup-pct") ?? "");
+  const [markup, setMarkup] = useState(() => typeof window === "undefined" ? "65" : localStorage.getItem("ca-markup-pct") ?? "65");
   function nextCode() {
     let best = 0, prefix = "U";
     for (const p of list.data ?? []) { const m = /^(\D*)(\d+)$/.exec(p.code.trim()); if (m && Number(m[2]) > best) { best = Number(m[2]); prefix = m[1] ?? ""; } }
     return `${prefix}${String(best + 1).padStart(4, "0")}`;
   }
-  const withMarkup = (buy: string, pct: string) => pct === "" || buy === "" ? null : (Number(buy) * (1 + Number(pct) / 100)).toFixed(2);
+  const withMarkup = (buy: string, pct: string) => pct === "" || buy === "" ? null : String(Math.round(Number(buy) * (1 + Number(pct) / 100)));
   async function upload(file: File | undefined) {
     if (!file) return;
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024) { toast.error("JPG, PNG veya WebP seçin (en fazla 5 MB)."); return; }

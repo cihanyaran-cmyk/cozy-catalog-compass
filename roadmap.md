@@ -71,3 +71,7 @@ Proje çok büyük olduğu için tek seferde değil, birbirine bağlı çalışa
 
 ## Satış taslağı
 - [x] Teklif, sipariş ve satış girişinde ürünlerin ve bilgilerin menüler arası korunması; test ve oturumlu kontrol
+
+## Ürün formu varsayılanları
+- [x] Alış fiyatından otomatik satış fiyatı: varsayılan %65 kâr (değiştirilebilir), kuruşsuz tam sayı
+- [x] Yeni üründe varsayılan KDV %0
