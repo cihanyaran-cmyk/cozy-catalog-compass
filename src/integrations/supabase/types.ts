@@ -1795,9 +1795,17 @@ export type Database = {
         }
         Returns: undefined
       }
+      revise_order: {
+        Args: { _header: Json; _id: string; _items: Json }
+        Returns: undefined
+      }
       revise_payment: {
         Args: { _amount: number; _date: string; _id: string; _kind: string }
         Returns: undefined
+      }
+      sale_issued_qty: {
+        Args: { _pid: string; _sale: string }
+        Returns: number
       }
       sale_shortages: {
         Args: { _sale: string }

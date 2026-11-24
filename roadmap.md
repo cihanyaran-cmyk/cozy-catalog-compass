@@ -79,3 +79,4 @@ Proje çok büyük olduğu için tek seferde değil, birbirine bağlı çalışa
 ## Ürün açıklamaları
 - [x] Teklif / satış ürünlerinde belirgin açıklama alanı ve tedarikçi siparişlerinde ürün bazlı gösterim
 - [x] Açıklamanın kaydı ve tedarikçide görünmesi için test ve oturumlu kontrol
+- [x] Onaylı siparişi teslime kadar düzenleme

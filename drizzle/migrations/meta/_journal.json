@@ -190,6 +190,13 @@
       "when": 1795507370872,
       "tag": "0026_migration",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1795547596067,
+      "tag": "0027_revise_confirmed_order",
+      "breakpoints": true
     }
   ]
 }
