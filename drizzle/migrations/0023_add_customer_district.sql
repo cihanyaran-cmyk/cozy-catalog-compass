@@ -1,0 +1,1 @@
+ALTER TABLE public.customers ADD COLUMN district text;

@@ -38,7 +38,7 @@ function Statement() {
       </div>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div><h1 className="font-display text-3xl font-semibold">{cu.full_name}</h1>
-          <p className="text-sm text-muted-foreground">{[cu.phone, cu.email, cu.city].filter(Boolean).join(" · ")}</p>
+          <p className="text-sm text-muted-foreground">{[cu.phone, cu.email, [cu.district, cu.city].filter(Boolean).join(" / ")].filter(Boolean).join(" · ")}</p>
           {cu.notes && <p className="mt-1 text-sm">{cu.notes}</p>}</div>
         <div className="text-right"><div className="text-sm text-muted-foreground">Bakiye</div>
           <div className={`font-display text-3xl font-semibold ${Number(cu.balance) > 0 ? "text-destructive" : "text-success"}`}>{formatTL(cu.balance)}</div>

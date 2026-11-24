@@ -264,6 +264,7 @@ export type Database = {
           city: string | null
           created_at: string
           created_by: string | null
+          district: string | null
           email: string | null
           full_name: string
           group_id: string | null
@@ -280,6 +281,7 @@ export type Database = {
           city?: string | null
           created_at?: string
           created_by?: string | null
+          district?: string | null
           email?: string | null
           full_name: string
           group_id?: string | null
@@ -296,6 +298,7 @@ export type Database = {
           city?: string | null
           created_at?: string
           created_by?: string | null
+          district?: string | null
           email?: string | null
           full_name?: string
           group_id?: string | null

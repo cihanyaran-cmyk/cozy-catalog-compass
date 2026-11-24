@@ -33,7 +33,7 @@ export const Route = createFileRoute("/_app/musteriler")({
   component: Customers,
 });
 
-const empty = { full_name: "", phone: "", email: "", address: "", city: "", tax_no: "", notes: "", group_id: "" };
+const empty = { full_name: "", phone: "", email: "", address: "", city: "", district: "", tax_no: "", notes: "", group_id: "" };
 
 function Customers() {
   const { q: initialQ } = Route.useSearch();
@@ -89,7 +89,7 @@ function Customers() {
   function openNew() { setEditing(null); setForm(empty); setOpen(true); }
   function openEdit(c: Customer) {
     setEditing(c);
-    setForm({ full_name: c.full_name, phone: c.phone ?? "", email: c.email ?? "", address: c.address ?? "", city: c.city ?? "", tax_no: c.tax_no ?? "", notes: c.notes ?? "", group_id: c.group_id ?? "" });
+    setForm({ full_name: c.full_name, phone: c.phone ?? "", email: c.email ?? "", address: c.address ?? "", city: c.city ?? "", district: c.district ?? "", tax_no: c.tax_no ?? "", notes: c.notes ?? "", group_id: c.group_id ?? "" });
     setOpen(true);
   }
   function exportCsv() {
@@ -153,6 +153,7 @@ function Customers() {
             <div className="space-y-2"><Label>Telefon</Label><Input {...f("phone")} /></div>
             <div className="space-y-2"><Label>E-posta</Label><Input type="email" {...f("email")} /></div>
             <div className="space-y-2"><Label>Şehir</Label><Input {...f("city")} /></div>
+            <div className="space-y-2"><Label>İlçe</Label><Input {...f("district")} /></div>
             <div className="space-y-2"><Label>Vergi / TC No</Label><Input {...f("tax_no")} /></div>
             <div className="space-y-2 sm:col-span-2"><Label>Grup</Label>
               <Select value={form.group_id || "none"} onValueChange={(v) => setForm({ ...form, group_id: v === "none" ? "" : v })}>
