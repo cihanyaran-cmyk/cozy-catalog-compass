@@ -146,9 +146,9 @@ function Customers() {
       </div>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
           <DialogHeader><DialogTitle>{editing ? "Müşteriyi düzenle" : "Yeni müşteri"}</DialogTitle></DialogHeader>
-          <form id="cf" className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+          <form id="cf" className="grid gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
             <div className="space-y-2 sm:col-span-2"><Label>Ad Soyad *</Label><Input required {...f("full_name")} /></div>
             <div className="space-y-2"><Label>Telefon</Label><Input {...f("phone")} /></div>
             <div className="space-y-2"><Label>Telefon 2</Label><Input {...f("phone2")} /></div>
