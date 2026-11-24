@@ -41,6 +41,7 @@ function NewSale() {
   const [editDraft, setEditDraft] = useState<SaleDraft | null>(null);
   const [locked, setLocked] = useState<Record<string, number>>({});
   const [docNo, setDocNo] = useState("");
+  const [paidBefore, setPaidBefore] = useState(0);
   useEffect(() => {
     if (!edit) { setEditDraft(null); return; }
     (async () => {
@@ -49,7 +50,7 @@ function NewSale() {
         supabase.from("sale_items").select("*").eq("sale_id", edit).order("created_at"),
       ]);
       if (!s) { toast.error("Belge bulunamadı"); return; }
-      setDocNo(String((s as Record<string, unknown>)["doc_no"] ?? ""));
+      setPaidBefore(Number(s.paid ?? 0)); setDocNo(String((s as Record<string, unknown>)["doc_no"] ?? ""));
       const lk: Record<string, number> = {};
       (its ?? []).forEach((i) => { lk[i.id] = Math.max(Number(i.delivered_qty ?? 0), Number((i as Record<string, unknown>)["shipped_qty"] ?? 0)); });
       setLocked(lk);
@@ -97,8 +98,11 @@ function NewSale() {
   async function saveEdit() {
     if (!items.length) { toast.error("En az bir ürün ekleyin."); return; }
     setBusy(true);
-    const { error } = await supabase.rpc("revise_order", { _id: edit!, _header: { delivery_date: delivery || "", due_date: due || "", notes, discount: String(discount), shipping_fee: String(shipping), assembly_fee: String(assembly) },
-      _items: items.map((i) => ({ ...i, description: i.description ?? "" })) });
+    if (paidBefore + paid > t.total + 0.001) { setBusy(false); toast.error("Ödeme toplamı belge tutarını aşamaz."); return; }
+    const { error } = await supabase.rpc("revise_order_full", { _id: edit!, _header: { customer_id: customer, sale_kind: kind, assembly_required, supplier_approval_required: supplierApproval, manual_procurement: manualProcurement,
+        delivery_date: delivery || "", due_date: due || "", notes, discount: String(discount), shipping_fee: String(shipping), assembly_fee: String(assembly) },
+      _items: items.map((i) => ({ ...i, description: i.description ?? "" })),
+      _payments: pays.filter(p => Number(p.amount) > 0).map(p => ({ method: p.method, amount: Number(p.amount) })) });
     setBusy(false);
     if (error) { toast.error(error.message); return; }
     toast.success("Belge güncellendi; stok, tedarik ve cari düzeltildi");
@@ -129,23 +133,22 @@ function NewSale() {
 
   return (
     <div>
-      {edit ? <PageHeader title={`Belgeyi düzenle${docNo ? ` — ${docNo}` : ""}`} description="Siparişte değişiklik yapın; stok, tedarik ve cari otomatik düzeltilir." />
-        : <PageHeader title="Hızlı Satış" description="Teklif, sipariş veya peşin satış oluşturun." />}
+      <PageHeader title="Hızlı Satış" description={edit ? `Belge #${docNo} düzenleniyor — yeni sipariş girer gibi değiştirip kaydedin.` : "Teklif, sipariş veya peşin satış oluşturun."} />
       <div className="grid gap-6 xl:grid-cols-[1fr_380px]">
         <div className="space-y-6">
           <div className="grid gap-4 rounded-lg border bg-card p-5 sm:grid-cols-3">
             <div className="space-y-2 sm:col-span-2"><Label>Müşteri *</Label>
-              <Select value={customer} onValueChange={setCustomer} disabled={Boolean(edit)}><SelectTrigger><SelectValue placeholder="Müşteri seçin" /></SelectTrigger>
+              <Select value={customer} onValueChange={setCustomer} disabled={Boolean(edit) && paidBefore > 0}><SelectTrigger><SelectValue placeholder="Müşteri seçin" /></SelectTrigger>
                 <SelectContent>{customers.data?.filter(c => c.active).map((c) => <SelectItem key={c.id} value={c.id}>{c.full_name}{c.phone ? ` — ${c.phone}` : ""}</SelectItem>)}</SelectContent></Select></div>
             <div className="space-y-2"><Label>Satış türü</Label>
-              <Select value={kind} onValueChange={setKind} disabled={Boolean(edit)}><SelectTrigger><SelectValue /></SelectTrigger>
+              <Select value={kind} onValueChange={setKind}><SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent><SelectItem value="retail">Perakende</SelectItem><SelectItem value="wholesale">Toptan</SelectItem></SelectContent></Select></div>
             <div className="space-y-2"><Label>Çıkış deposu</Label>
               <Select value={wh} onValueChange={setWarehouse} disabled={Boolean(edit)}><SelectTrigger><SelectValue placeholder="Depo" /></SelectTrigger>
                 <SelectContent>{whs.data?.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}</SelectContent></Select></div>
             <div className="space-y-2"><Label>Teslim tarihi</Label><Input type="date" value={delivery} onChange={(e) => setDelivery(e.target.value)} /></div>
             <div className="space-y-2"><Label>Vade tarihi</Label><Input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></div>
-            {!edit && <div className="flex flex-wrap gap-4 sm:col-span-3"><label className="flex items-center gap-2 text-sm"><Switch checked={customerApproval} onCheckedChange={setCustomerApproval} aria-label="Müşteri onayı alınsın" />Müşteri onayı {customerApproval ? "alınsın" : "alınmasın"}</label><label className="flex items-center gap-2 text-sm"><Switch checked={supplierApproval} onCheckedChange={setSupplierApproval} aria-label="Tedarikçi onayı alınsın" />Tedarikçi onayı {supplierApproval ? "alınsın" : "alınmasın"}</label><label className="flex items-center gap-2 text-sm"><Switch checked={manualProcurement} onCheckedChange={setManualProcurement} aria-label="Tedarikçi siparişlerini tek tek onayla" />Tedarikçi siparişleri {manualProcurement ? "tek tek onaylansın" : "otomatik açılsın"}</label></div>}
+            <div className="flex flex-wrap gap-4 sm:col-span-3"><label className="flex items-center gap-2 text-sm"><Switch checked={customerApproval} onCheckedChange={setCustomerApproval} disabled={Boolean(edit)} aria-label="Müşteri onayı alınsın" />Müşteri onayı {customerApproval ? "alınsın" : "alınmasın"}</label><label className="flex items-center gap-2 text-sm"><Switch checked={supplierApproval} onCheckedChange={setSupplierApproval} aria-label="Tedarikçi onayı alınsın" />Tedarikçi onayı {supplierApproval ? "alınsın" : "alınmasın"}</label><label className="flex items-center gap-2 text-sm"><Switch checked={manualProcurement} onCheckedChange={setManualProcurement} aria-label="Tedarikçi siparişlerini tek tek onayla" />Tedarikçi siparişleri {manualProcurement ? "tek tek onaylansın" : "otomatik açılsın"}</label></div>
              <label className="flex items-center gap-2 text-sm sm:col-span-3"><Checkbox checked={assembly_required} onCheckedChange={(v) => setAsmReq(v === true)} />Montaj / kurulum gerekli</label>
           </div>
 
@@ -194,9 +197,9 @@ function NewSale() {
             <div className="flex justify-between text-xs text-muted-foreground"><span>İçindeki KDV</span><span>{formatTL(t.vat)}</span></div>
             <div className="flex justify-between border-t pt-3 font-display text-2xl font-semibold"><span>Toplam</span><span>{formatTL(t.total)}</span></div>
           </div>
-          {!edit && <div className="space-y-3 rounded-lg border bg-card p-5">
-            <div className="flex items-center justify-between"><Label>Ödeme / kapora</Label>
-              <Button size="sm" variant="outline" onClick={() => setPays([...pays, { method: "cash", amount: String(Math.max(0, t.total - paid)) }])}><Plus />Ekle</Button></div>
+          <div className="space-y-3 rounded-lg border bg-card p-5">
+            <div className="flex items-center justify-between"><Label>Ödeme / kapora{edit && paidBefore > 0 ? ` (önceden alınan: ${formatTL(paidBefore)})` : ""}</Label>
+              <Button size="sm" variant="outline" onClick={() => setPays([...pays, { method: "cash", amount: String(Math.max(0, t.total - paidBefore - paid)) }])}><Plus />Ekle</Button></div>
             {pays.map((p, i) => (
               <div key={i} className="flex gap-2">
                 <Select value={p.method} onValueChange={(v) => setPays(pays.map((x, j) => j === i ? { ...x, method: v as Pay["method"] } : x))}><SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
@@ -205,8 +208,8 @@ function NewSale() {
                 <Button size="icon" variant="ghost" aria-label="Kaldır" onClick={() => setPays(pays.filter((_, j) => j !== i))}><X /></Button>
               </div>
             ))}
-            <div className="flex justify-between text-sm"><span>Kalan (cari hesaba)</span><span className="font-medium">{formatTL(Math.max(0, t.total - paid))}</span></div>
-          </div>}
+            <div className="flex justify-between text-sm"><span>Kalan (cari hesaba)</span><span className="font-medium">{formatTL(Math.max(0, t.total - paidBefore - paid))}</span></div>
+          </div>
           {edit ? <div className="grid gap-2"><Button size="lg" disabled={busy} onClick={saveEdit}>Değişiklikleri kaydet</Button><Button variant="outline" onClick={() => nav({ to: "/satislar/$id", params: { id: edit } })}>Vazgeç</Button></div> : <div className="grid gap-2">
             <Button size="lg" disabled={busy} onClick={() => save("sale")}>Satışı tamamla</Button>
             <Button variant="secondary" disabled={busy} onClick={() => save("order")}>Sipariş olarak kaydet</Button>

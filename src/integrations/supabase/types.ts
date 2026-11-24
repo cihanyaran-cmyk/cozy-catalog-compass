@@ -1799,6 +1799,10 @@ export type Database = {
         Args: { _header: Json; _id: string; _items: Json }
         Returns: undefined
       }
+      revise_order_full: {
+        Args: { _header: Json; _id: string; _items: Json; _payments?: Json }
+        Returns: undefined
+      }
       revise_payment: {
         Args: { _amount: number; _date: string; _id: string; _kind: string }
         Returns: undefined
