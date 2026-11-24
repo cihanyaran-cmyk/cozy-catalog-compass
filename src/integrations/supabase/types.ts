@@ -272,6 +272,7 @@ export type Database = {
           id: string
           notes: string | null
           phone: string | null
+          phone2: string | null
           tax_no: string | null
         }
         Insert: {
@@ -290,6 +291,7 @@ export type Database = {
           id?: string
           notes?: string | null
           phone?: string | null
+          phone2?: string | null
           tax_no?: string | null
         }
         Update: {
@@ -308,6 +310,7 @@ export type Database = {
           id?: string
           notes?: string | null
           phone?: string | null
+          phone2?: string | null
           tax_no?: string | null
         }
         Relationships: [

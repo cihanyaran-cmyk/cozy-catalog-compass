@@ -176,6 +176,13 @@
       "when": 1795504965478,
       "tag": "0024_add_customer_country",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1795505696459,
+      "tag": "0025_add_customer_phone2",
+      "breakpoints": true
     }
   ]
 }

@@ -33,7 +33,7 @@ export const Route = createFileRoute("/_app/musteriler")({
   component: Customers,
 });
 
-const empty = { full_name: "", phone: "", email: "", address: "", city: "", district: "", country: "", tax_no: "", notes: "", group_id: "" };
+const empty = { full_name: "", phone: "", phone2: "", email: "", address: "", city: "", district: "", country: "", tax_no: "", notes: "", group_id: "" };
 
 function Customers() {
   const { q: initialQ } = Route.useSearch();
@@ -89,7 +89,7 @@ function Customers() {
   function openNew() { setEditing(null); setForm(empty); setOpen(true); }
   function openEdit(c: Customer) {
     setEditing(c);
-    setForm({ full_name: c.full_name, phone: c.phone ?? "", email: c.email ?? "", address: c.address ?? "", city: c.city ?? "", district: c.district ?? "", country: c.country ?? "", tax_no: c.tax_no ?? "", notes: c.notes ?? "", group_id: c.group_id ?? "" });
+    setForm({ full_name: c.full_name, phone: c.phone ?? "", phone2: c.phone2 ?? "", email: c.email ?? "", address: c.address ?? "", city: c.city ?? "", district: c.district ?? "", country: c.country ?? "", tax_no: c.tax_no ?? "", notes: c.notes ?? "", group_id: c.group_id ?? "" });
     setOpen(true);
   }
   function exportCsv() {
@@ -151,6 +151,7 @@ function Customers() {
           <form id="cf" className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
             <div className="space-y-2 sm:col-span-2"><Label>Ad Soyad *</Label><Input required {...f("full_name")} /></div>
             <div className="space-y-2"><Label>Telefon</Label><Input {...f("phone")} /></div>
+            <div className="space-y-2"><Label>Telefon 2</Label><Input {...f("phone2")} /></div>
             <div className="space-y-2"><Label>E-posta</Label><Input type="email" {...f("email")} /></div>
             <div className="space-y-2"><Label>Şehir</Label><Input {...f("city")} /></div>
             <div className="space-y-2"><Label>İlçe</Label><Input {...f("district")} /></div>
