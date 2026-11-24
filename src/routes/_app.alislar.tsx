@@ -18,6 +18,7 @@ import { Switch } from "@/components/ui/switch";
 import { ArchiveButton } from "@/components/app/ArchiveButton";
 import { PRODUCTION_LABELS } from "@/lib/production";
 import { ProductPicker } from "@/components/app/ProductPicker";
+import { SupplierOrderItems } from "@/components/app/SupplierOrderItems";
 
 export const Route = createFileRoute("/_app/alislar")({
   head: () => ({ meta: [
@@ -38,7 +39,7 @@ function Purchases() {
   const canWrite = hasRole("accounting") || hasRole("warehouse");
   const canPay = hasRole("accounting");
   const qc = useQueryClient();
-  const list = useQuery({ queryKey: ["purchases"], queryFn: async () => (await supabase.from("purchase_orders").select("*, suppliers(name), warehouses(name), production_orders(state,sale_id), purchase_items(id, quantity, unit_cost, products(name, code))").is("archived_at", null).order("created_at", { ascending: false })).data ?? [] });
+  const list = useQuery({ queryKey: ["purchases"], queryFn: async () => (await supabase.from("purchase_orders").select("*, suppliers(name), warehouses(name), production_orders(state,sale_id,production_lines(id,procurement_quantity,specifications,sale_items(description,products(name)))), purchase_items(id, quantity, unit_cost, products(name, code))").is("archived_at", null).order("created_at", { ascending: false })).data ?? [] });
   const suppliers = useQuery({ queryKey: ["suppliers"], queryFn: async () => (await supabase.from("suppliers").select("*").order("name")).data ?? [] });
   const warehouses = useQuery({ queryKey: ["warehouses"], queryFn: async () => (await supabase.from("warehouses").select("id,name").order("name")).data ?? [] });
   const products = useQuery({ queryKey: ["products-lite"], queryFn: async () => (await supabase.from("products").select("id,name,code,purchase_price").eq("active", true).order("name")).data ?? [] });
@@ -111,7 +112,7 @@ function Purchases() {
             <TableRow key={p.id}>
               <TableCell className="font-medium">#{p.doc_no}{p.invoice_no && <div className="text-xs text-muted-foreground">Fatura: {p.invoice_no}</div>}</TableCell>
               <TableCell>{formatDate(p.created_at)}</TableCell><TableCell>{p.suppliers?.name}</TableCell><TableCell>{p.warehouses?.name}</TableCell>
-              <TableCell className="text-xs">{p.purchase_items.map((i) => `${i.products?.name} ×${i.quantity}`).join(", ")}</TableCell>
+              <TableCell className="min-w-48 max-w-sm text-xs"><SupplierOrderItems items={p.purchase_items} productionLines={p.production_orders?.production_lines ?? []} /></TableCell>
               <TableCell><Badge variant={p.status === "received" ? "secondary" : p.status === "cancelled" ? "destructive" : "outline"}>{p.production_orders ? PRODUCTION_LABELS[p.production_orders.state] : STATUS[p.status]}</Badge>{!p.production_orders && <PurchaseApproval purchase={p} />}{p.production_orders && <Link to="/satislar/$id" params={{ id: p.production_orders.sale_id }} className="mt-1 block text-xs text-primary underline">Müşteri siparişi</Link>}</TableCell>
               <TableCell className="text-right">{formatTL(p.total)}</TableCell>
               <TableCell className="whitespace-nowrap text-right">{canWrite && (p.status === "draft" || p.status === "ordered") && <>

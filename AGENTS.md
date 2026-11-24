@@ -49,3 +49,4 @@ use the editor.
 - The shared new quote/order/sale form persists its draft synchronously in user-scoped browser storage, hydrates only after mount, and clears only after successful document creation — preserves unfinished work across navigation without posting stock or balances.
 - Partial shipments go only through `ship_sale_items` (tracks `sale_items.shipped_qty`, receives that item's ready supplier purchase, issues only un-issued stock); deliveries of procured documents are capped by shipped quantity — avoids delivering goods not yet received.
 - `sales.manual_procurement` makes shortage lines wait for per-line `order_production_line` instead of auto-converting — lets staff approve supplier orders one by one.
+- Supplier purchase views render descriptions through production lines linked to their exact sale item, not by matching product IDs — preserves independent customer line notes and supplier specifications.

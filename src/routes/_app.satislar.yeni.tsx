@@ -124,13 +124,16 @@ function NewSale() {
               <div className="space-y-3">
                 {items.map((it, i) => (
                   <div key={it.product_id} className="grid items-end gap-2 rounded-md border p-3 sm:grid-cols-[2fr_70px_120px_80px_110px_auto]">
-                    <div><div className="font-medium">{pName(it.product_id)}</div>
-                      <Input className="mt-1 h-8 text-xs" placeholder="Renk / kumaş / özel ölçü notu" value={it.description ?? ""} onChange={(e) => upd(i, { description: e.target.value })} /></div>
+                    <div className="min-w-0"><div className="font-medium break-words">{pName(it.product_id)}</div></div>
                     <div><Label className="text-xs">Adet</Label><Input type="number" min="1" value={it.quantity} onChange={(e) => upd(i, { quantity: Math.max(1, Number(e.target.value)) })} /></div>
                     <div><Label className="text-xs">Birim ₺</Label><Input type="number" step="0.01" value={it.unit_price} onChange={(e) => upd(i, { unit_price: Number(e.target.value) })} /></div>
                     <div><Label className="text-xs">İnd. %</Label><Input type="number" min="0" max="100" value={it.discount_pct} onChange={(e) => upd(i, { discount_pct: Number(e.target.value) })} /></div>
                     <div className="text-right font-medium">{formatTL(lineTotal(it))}</div>
                     <Button size="icon" variant="ghost" aria-label="Kaldır" onClick={() => setItems(items.filter((_, j) => j !== i))}><X /></Button>
+                    <div className="space-y-1 sm:col-span-6">
+                      <Label htmlFor={`item-description-${i}`} className="text-xs">Ürün açıklaması</Label>
+                      <Textarea id={`item-description-${i}`} aria-label={`${pName(it.product_id)} ürün açıklaması`} rows={2} placeholder="Açıklama / renk / kumaş / özel ölçü" value={it.description ?? ""} onChange={(e) => upd(i, { description: e.target.value })} />
+                    </div>
                   </div>
                 ))}
               </div>

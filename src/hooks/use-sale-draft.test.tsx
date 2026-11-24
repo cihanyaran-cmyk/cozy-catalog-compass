@@ -5,6 +5,20 @@ import { saleDraftKey, useSaleDraft } from "./use-sale-draft";
 beforeEach(() => localStorage.clear());
 
 describe("teklif, sipariş ve satış taslağı", () => {
+  it("her ürünün çok satırlı açıklamasını diğer ürünlerden bağımsız korur", () => {
+    const first = renderHook(() => useSaleDraft("user-a"));
+    const items = [
+      { product_id: "koltuk", quantity: 1, unit_price: 5000, discount_pct: 0, vat_rate: 0, description: "Mavi kumaş\nSol köşe" },
+      { product_id: "masa", quantity: 2, unit_price: 1500, discount_pct: 0, vat_rate: 0, description: "180 × 90 cm" },
+    ];
+    act(() => first.result.current.setField("items", items));
+    first.unmount();
+    const returned = renderHook(() => useSaleDraft("user-a"));
+    expect(returned.result.current.draft.items[0]?.description).toBe("Mavi kumaş\nSol köşe");
+    expect(returned.result.current.draft.items[1]?.description).toBe("180 × 90 cm");
+    returned.unmount();
+  });
+
   it("başka menüden dönüşte seçilmiş ürünü ve girilen bilgileri korur", () => {
     const first = renderHook(() => useSaleDraft("user-a"));
     const items = [{ product_id: "berjer", quantity: 3, unit_price: 1250, discount_pct: 5, vat_rate: 20, description: "Yeşil kumaş" }];
