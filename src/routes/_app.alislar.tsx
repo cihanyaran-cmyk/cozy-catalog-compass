@@ -120,7 +120,7 @@ function Purchases() {
         </TableBody></Table></div>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-3xl">
+        <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
           <DialogHeader><DialogTitle>Yeni alış siparişi</DialogTitle></DialogHeader>
           <div className="grid gap-3 sm:grid-cols-3">
             <Select value={head.supplier_id} onValueChange={(v) => setHead({ ...head, supplier_id: v })}><SelectTrigger><SelectValue placeholder="Tedarikçi *" /></SelectTrigger>

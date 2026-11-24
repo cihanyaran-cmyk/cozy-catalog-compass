@@ -74,7 +74,7 @@ function Suppliers() {
                 <Button size="icon" variant="ghost" aria-label="Sil" onClick={() => { if (confirm(`${s.name} silinsin mi?`)) remove.mutate(s.id); }}><Trash2 /></Button></>}</TableCell></TableRow>))}
         </TableBody></Table></div>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
           <DialogHeader><DialogTitle>{editing ? "Tedarikçiyi düzenle" : "Yeni tedarikçi"}</DialogTitle></DialogHeader>
           <form id="sf" className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
             <div className="space-y-2 sm:col-span-2"><Label>Firma adı *</Label><Input required {...f("name")} /></div>

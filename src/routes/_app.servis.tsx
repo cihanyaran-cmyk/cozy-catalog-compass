@@ -89,7 +89,7 @@ function Service() {
             </TableRow>))}
         </TableBody></Table></div>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
           <DialogHeader><DialogTitle>Yeni iade / servis kaydı</DialogTitle></DialogHeader>
           <form id="svf" onSubmit={save} className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2"><Label>Tür</Label><Select value={f.kind} onValueChange={set("kind")}><SelectTrigger><SelectValue /></SelectTrigger>
