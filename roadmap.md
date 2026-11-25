@@ -86,3 +86,8 @@ Proje çok büyük olduğu için tek seferde değil, birbirine bağlı çalışa
 - [x] Müşteri / tedarikçi cari ekranlarında belge toplamları
 - [x] Tedarikçi siparişlerinde bekleyen, hazır ve onay bekleyen filtreleri ile tutar toplamları
 - [x] Testler ve geçici satış hesabıyla gerçek siparişler üzerinde oturumlu ekran kontrolü
+
+## Menü sırasının korunması
+- [x] Kişisel menü sırasını hesapta saklama ve eski tarayıcı sırasını aktarma
+- [x] Hızlı taşımalarda son sırayı, masaüstü ve telefonda aynı menüyü koruma
+- [x] Yenileme, sayfalar arası geçiş ve yeni tarayıcı oturumunda kontrol

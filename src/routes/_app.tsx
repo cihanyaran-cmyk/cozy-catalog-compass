@@ -5,6 +5,7 @@ import { useAuth } from "@/lib/auth";
 import { ROLE_LABELS } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useNavOrder } from "@/hooks/use-nav-order";
 
 export const Route = createFileRoute("/_app")({ component: AppLayout });
 
@@ -27,6 +28,7 @@ const NAV = [
   { to: "/subeler", label: "Şubeler", icon: Building2, admin: true },
   { to: "/bildirimler", label: "WhatsApp & Bildirimler", icon: MessageCircle, admin: true },
 ] as const;
+const NAV_KEYS = NAV.map(n => n.to);
 
 function AppLayout() {
   const { session, loading, roles, fullName, signOut } = useAuth();
@@ -34,9 +36,8 @@ function AppLayout() {
   const [dark, setDark] = useState(false);
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
-  const [order, setOrder] = useState<string[]>([]);
+  const menuOrder = useNavOrder(session?.user.id, NAV_KEYS);
   const [sorting, setSorting] = useState(false);
-  useEffect(() => { try { const v = JSON.parse(localStorage.getItem("nav-order") ?? "[]"); if (Array.isArray(v)) setOrder(v.filter((x) => typeof x === "string")); } catch { /* ignore */ } }, []);
 
   useEffect(() => { setDark(localStorage.getItem("theme") === "dark"); }, []);
   useEffect(() => {
@@ -48,15 +49,10 @@ function AppLayout() {
   if (!session) return <Navigate to="/giris" />;
   const isAdmin = roles.includes("admin");
   const items = NAV.filter((n) => !n.admin || isAdmin).slice().sort((a, b) => {
-    const ia = order.indexOf(a.to), ib = order.indexOf(b.to);
+    const ia = menuOrder.order.indexOf(a.to), ib = menuOrder.order.indexOf(b.to);
     return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib);
   });
-  const move = (i: number, d: number) => {
-    const keys = items.map((n) => n.to as string); const j = i + d;
-    if (j < 0 || j >= keys.length) return;
-    const a = keys[i]!, b = keys[j]!; keys[i] = b; keys[j] = a;
-    setOrder(keys); localStorage.setItem("nav-order", JSON.stringify(keys));
-  };
+  const move = (i: number, d: number) => menuOrder.move(items.map(n => n.to), i, d);
 
   return (
     <div className="flex min-h-screen bg-background">
@@ -66,9 +62,10 @@ function AppLayout() {
           <span className="font-display font-semibold text-sidebar-accent-foreground">CA MAĞAZA TAKİP</span>
         </div>
         <nav className="max-h-[calc(100dvh-4rem)] space-y-1 overflow-y-auto p-3">
-          <button type="button" onClick={() => setSorting(!sorting)} className="mb-2 flex w-full items-center gap-2 rounded-md px-3 py-1.5 text-xs text-sidebar-foreground/70 hover:bg-sidebar-accent">
-            {sorting ? <><Check className="h-3.5 w-3.5" />Sıralamayı bitir</> : <><ArrowUpDown className="h-3.5 w-3.5" />Menüyü sırala</>}
-          </button>
+          <Button type="button" variant="ghost" size="sm" disabled={!menuOrder.ready || menuOrder.saving} onClick={() => setSorting(!sorting)} className="mb-2 w-full justify-start text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground">
+            {menuOrder.saving ? "Kaydediliyor…" : sorting ? <><Check className="h-3.5 w-3.5" />Sıralamayı bitir</> : <><ArrowUpDown className="h-3.5 w-3.5" />Menüyü sırala</>}
+          </Button>
+          {menuOrder.error && <div className="px-3 py-2 text-xs" role="alert">{menuOrder.error}{menuOrder.ready && <Button variant="ghost" size="sm" onClick={menuOrder.retry} className="mt-1 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground">Yeniden kaydet</Button>}</div>}
           {items.map((n, i) => (
             <div key={n.to} className="flex items-center gap-1">
               <Link to={n.to} onClick={() => setOpen(false)}
@@ -77,8 +74,8 @@ function AppLayout() {
                 <n.icon className="h-4 w-4 shrink-0" /><span className="truncate">{n.label}</span>
               </Link>
               {sorting && <>
-                <button type="button" aria-label="Yukarı taşı" disabled={i === 0} onClick={() => move(i, -1)} className="rounded p-1 hover:bg-sidebar-accent disabled:opacity-30"><ArrowUp className="h-3.5 w-3.5" /></button>
-                <button type="button" aria-label="Aşağı taşı" disabled={i === items.length - 1} onClick={() => move(i, 1)} className="rounded p-1 hover:bg-sidebar-accent disabled:opacity-30"><ArrowDown className="h-3.5 w-3.5" /></button>
+                <Button type="button" variant="ghost" size="icon" aria-label={`${n.label} yukarı taşı`} title="Yukarı taşı" disabled={i === 0 || !menuOrder.ready} onClick={() => move(i, -1)} className="h-6 w-6 shrink-0 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"><ArrowUp className="h-3.5 w-3.5" /></Button>
+                <Button type="button" variant="ghost" size="icon" aria-label={`${n.label} aşağı taşı`} title="Aşağı taşı" disabled={i === items.length - 1 || !menuOrder.ready} onClick={() => move(i, 1)} className="h-6 w-6 shrink-0 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"><ArrowDown className="h-3.5 w-3.5" /></Button>
               </>}
             </div>
           ))}

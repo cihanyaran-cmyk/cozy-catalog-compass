@@ -204,6 +204,13 @@
       "when": 1795548357495,
       "tag": "0028_revise_order_full",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1795593034657,
+      "tag": "0029_persist_profile_menu_order",
+      "breakpoints": true
     }
   ]
 }

@@ -51,3 +51,4 @@ use the editor.
 - `sales.manual_procurement` makes shortage lines wait for per-line `order_production_line` instead of auto-converting — lets staff approve supplier orders one by one.
 - Supplier purchase views render descriptions through production lines linked to their exact sale item, not by matching product IDs — preserves independent customer line notes and supplier specifications.
 - Order summaries and supplier status filters use shared browser-safe helpers and paginated reads; totals follow the visible filter and exclude cancelled amounts — prevents truncated or inconsistent totals across list and ledger views.
+- Personal navigation order is stored on the authenticated user's profile, hydrated before sorting, and saved through a serialized queue with a user-scoped browser cache; hidden navigation entries are retained — preserves the latest order across navigation, reloads, devices, and role-filtered menus without changing permissions.
