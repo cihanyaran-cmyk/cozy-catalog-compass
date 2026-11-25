@@ -18,6 +18,8 @@ import { formatTL, formatDate } from "@/lib/format";
 import { Switch } from "@/components/ui/switch";
 import { Select as StatusSelect, SelectContent as StatusContent, SelectItem as StatusItem, SelectTrigger as StatusTrigger, SelectValue as StatusValue } from "@/components/ui/select";
 import { useAuth } from "@/lib/auth";
+import { OrderTotal } from "@/components/app/OrderTotal";
+import { readAllRows, totalsByParty } from "@/lib/order-summary";
 
 type Customer = Tables<"customers">;
 
@@ -63,6 +65,8 @@ function Customers() {
     },
   });
 
+  const orders = useQuery({ queryKey: ["customer-order-totals"], queryFn: () => readAllRows((from, to) => supabase.from("sales").select("id,customer_id,total,status").is("archived_at", null).in("doc_type", ["order", "sale"]).order("id").range(from, to)) });
+  const customerTotals = totalsByParty(orders.data ?? [], s => s.customer_id);
   const save = useMutation({
     mutationFn: async () => {
       const payload = { ...form, group_id: form.group_id || null };
@@ -117,21 +121,23 @@ function Customers() {
           </SelectContent>
         </Select>
       </div>
+      <OrderTotal rows={(orders.data ?? []).filter(s => rows.some(c => c.id === s.customer_id))} label="Seçili müşterilerin sipariş / satış toplamı" loading={orders.isPending || list.isPending} error={orders.isError || list.isError} />
       <div className="rounded-lg border bg-card">
         <Table>
           <TableHeader><TableRow>
             <TableHead>Ad Soyad</TableHead><TableHead>Telefon</TableHead><TableHead className="hidden md:table-cell">Şehir</TableHead>
-            <TableHead className="hidden md:table-cell">Grup</TableHead><TableHead className="text-right">Bakiye</TableHead>
+            <TableHead className="hidden md:table-cell">Grup</TableHead><TableHead className="text-right">Sipariş / satış</TableHead><TableHead className="text-right">Bakiye</TableHead>
             <TableHead className="hidden lg:table-cell">Kayıt</TableHead><TableHead />
           </TableRow></TableHeader>
           <TableBody>
-            {rows.length === 0 && <TableRow><TableCell colSpan={7} className="py-10 text-center text-muted-foreground">{list.isLoading ? "Yükleniyor…" : "Kayıt bulunamadı."}</TableCell></TableRow>}
+            {rows.length === 0 && <TableRow><TableCell colSpan={8} className="py-10 text-center text-muted-foreground">{list.isLoading ? "Yükleniyor…" : "Kayıt bulunamadı."}</TableCell></TableRow>}
             {rows.map((c) => (
               <TableRow key={c.id}>
                 <TableCell className="font-medium"><Link to="/cari/$id" params={{ id: c.id }} className="hover:underline">{c.full_name}</Link></TableCell>
                 <TableCell>{c.phone}</TableCell>
                 <TableCell className="hidden md:table-cell">{c.city}</TableCell>
                 <TableCell className="hidden md:table-cell">{groupName(c.group_id)}</TableCell>
+                <TableCell className="text-right whitespace-nowrap">{orders.isError ? "—" : orders.isPending ? "…" : formatTL(customerTotals.get(c.id) ?? 0)}</TableCell>
                 <TableCell className={`text-right ${Number(c.balance) > 0 ? "text-destructive" : ""}`}>{formatTL(c.balance)}</TableCell>
                 <TableCell className="hidden lg:table-cell text-muted-foreground">{formatDate(c.created_at)}</TableCell>
                 <TableCell className="text-right whitespace-nowrap">

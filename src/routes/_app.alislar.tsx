@@ -19,6 +19,9 @@ import { ArchiveButton } from "@/components/app/ArchiveButton";
 import { PRODUCTION_LABELS } from "@/lib/production";
 import { ProductPicker } from "@/components/app/ProductPicker";
 import { SupplierOrderItems } from "@/components/app/SupplierOrderItems";
+import { OrderTotal } from "@/components/app/OrderTotal";
+import { SupplierOrderFilter } from "@/components/app/SupplierOrderFilter";
+import { purchaseMatches, readAllRows } from "@/lib/order-summary";
 
 export const Route = createFileRoute("/_app/alislar")({
   head: () => ({ meta: [
@@ -39,7 +42,9 @@ function Purchases() {
   const canWrite = hasRole("accounting") || hasRole("warehouse");
   const canPay = hasRole("accounting");
   const qc = useQueryClient();
-  const list = useQuery({ queryKey: ["purchases"], queryFn: async () => (await supabase.from("purchase_orders").select("*, suppliers(name), warehouses(name), production_orders(state,sale_id,production_lines(id,procurement_quantity,specifications,sale_items(description,products(name)))), purchase_items(id, quantity, unit_cost, products(name, code))").is("archived_at", null).order("created_at", { ascending: false })).data ?? [] });
+  const [filter, setFilter] = useState("all");
+  const list = useQuery({ queryKey: ["purchases"], queryFn: () => readAllRows((from, to) => supabase.from("purchase_orders").select("*, suppliers(name), warehouses(name), production_orders(state,sale_id,production_lines(id,procurement_quantity,specifications,sale_items(description,products(name)))), purchase_items(id, quantity, unit_cost, products(name, code))").is("archived_at", null).order("created_at", { ascending: false }).order("id").range(from, to)) });
+  const visible = (list.data ?? []).filter(p => purchaseMatches(p, filter));
   const suppliers = useQuery({ queryKey: ["suppliers"], queryFn: async () => (await supabase.from("suppliers").select("*").order("name")).data ?? [] });
   const warehouses = useQuery({ queryKey: ["warehouses"], queryFn: async () => (await supabase.from("warehouses").select("id,name").order("name")).data ?? [] });
   const products = useQuery({ queryKey: ["products-lite"], queryFn: async () => (await supabase.from("products").select("id,name,code,purchase_price").eq("active", true).order("name")).data ?? [] });
@@ -104,11 +109,13 @@ function Purchases() {
         {accounts.data?.length === 0 && <p className="w-full text-xs text-muted-foreground">Önce <Link to="/kasa" className="underline">Kasa & Finans</Link> sayfasından hesap ekleyin.</p>}
       </form>}
 
+      <SupplierOrderFilter value={filter} onChange={setFilter} />
+      <OrderTotal rows={visible} label="Seçili alış siparişleri toplamı" loading={list.isPending} error={list.isError} />
       <div className="rounded-lg border bg-card"><Table>
         <TableHeader><TableRow><TableHead>No</TableHead><TableHead>Tarih</TableHead><TableHead>Tedarikçi</TableHead><TableHead>Depo</TableHead><TableHead>Ürünler</TableHead><TableHead>Durum</TableHead><TableHead className="text-right">Tutar</TableHead><TableHead /></TableRow></TableHeader>
         <TableBody>
-          {list.data?.length === 0 && <TableRow><TableCell colSpan={8} className="py-10 text-center text-muted-foreground">Henüz alış yok.</TableCell></TableRow>}
-          {list.data?.map((p) => (
+          {visible.length === 0 && <TableRow><TableCell colSpan={8} className="py-10 text-center text-muted-foreground">{list.isPending ? "Yükleniyor…" : "Bu durumda alış siparişi yok."}</TableCell></TableRow>}
+          {visible.map((p) => (
             <TableRow key={p.id}>
               <TableCell className="font-medium">#{p.doc_no}{p.invoice_no && <div className="text-xs text-muted-foreground">Fatura: {p.invoice_no}</div>}</TableCell>
               <TableCell>{formatDate(p.created_at)}</TableCell><TableCell>{p.suppliers?.name}</TableCell><TableCell>{p.warehouses?.name}</TableCell>

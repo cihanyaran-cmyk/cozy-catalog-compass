@@ -80,3 +80,9 @@ Proje çok büyük olduğu için tek seferde değil, birbirine bağlı çalışa
 - [x] Teklif / satış ürünlerinde belirgin açıklama alanı ve tedarikçi siparişlerinde ürün bazlı gösterim
 - [x] Açıklamanın kaydı ve tedarikçide görünmesi için test ve oturumlu kontrol
 - [x] Onaylı siparişi teslime kadar düzenleme
+
+## Sipariş toplamları ve tedarikçi süzme
+- [x] Satın alma, satış, müşteri ve tedarikçi listelerinde görünen siparişlerin toplamları
+- [x] Müşteri / tedarikçi cari ekranlarında belge toplamları
+- [x] Tedarikçi siparişlerinde bekleyen, hazır ve onay bekleyen filtreleri ile tutar toplamları
+- [x] Testler ve geçici satış hesabıyla gerçek siparişler üzerinde oturumlu ekran kontrolü

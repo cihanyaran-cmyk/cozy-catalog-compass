@@ -9,6 +9,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { PaymentForm } from "@/components/app/PaymentForm";
 import { PaymentEditButton } from "@/components/app/PaymentEditButton";
 import { formatTL, formatDateTime } from "@/lib/format";
+import { OrderTotal } from "@/components/app/OrderTotal";
+import { readAllRows } from "@/lib/order-summary";
 
 export const Route = createFileRoute("/_app/cari/$id")({
   head: () => ({ meta: [
@@ -26,7 +28,8 @@ function Statement() {
   const [archived, setArchived] = useState(false);
   const c = useQuery({ queryKey: ["customer", id], queryFn: async () => (await supabase.from("customers").select("*").eq("id", id).single()).data });
   const led = useQuery({ queryKey: ["ledger", id], queryFn: async () => (await supabase.from("customer_ledger").select("*").eq("customer_id", id).order("created_at")).data ?? [] });
-  const sales = useQuery({ queryKey: ["cust-sales", id], queryFn: async () => (await supabase.from("sales").select("id,doc_no,doc_type,total,created_at,archived_at").eq("customer_id", id).order("created_at", { ascending: false })).data ?? [] });
+  const sales = useQuery({ queryKey: ["cust-sales", id], queryFn: () => readAllRows((from, to) => supabase.from("sales").select("id,doc_no,doc_type,status,total,created_at,archived_at").eq("customer_id", id).order("created_at", { ascending: false }).order("id").range(from, to)) });
+  const visibleSales = (sales.data ?? []).filter(s => Boolean(s.archived_at) === archived);
   const pays = useQuery({ queryKey: ["cust-pays", id], queryFn: async () => (await supabase.from("payments").select("id,amount,created_at").is("cancelled_at", null).eq("customer_id", id)).data ?? [] });
   const payMap = new Map(pays.data?.map((p) => [p.id, p]));
   const shown = new Set<string>();
@@ -62,9 +65,11 @@ function Statement() {
         </TableBody></Table></div>
       <div className="print:hidden">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="font-display text-xl font-semibold">Teklif / sipariş / satış</h2><Button variant="outline" onClick={() => setArchived(!archived)}>{archived ? "Güncel belgeler" : "Arşiv"}</Button></div>
+        <OrderTotal rows={visibleSales.filter(s => s.doc_type !== "quote")} label="Sipariş / satış toplamı" loading={sales.isPending} error={sales.isError} />
+        <OrderTotal rows={visibleSales.filter(s => s.doc_type === "quote")} label="Teklif toplamı" loading={sales.isPending} error={sales.isError} />
         <div className="divide-y rounded-lg border bg-card text-sm">
-          {(sales.data ?? []).length === 0 && <p className="p-4 text-muted-foreground">Belge yok.</p>}
-          {sales.data?.filter(s => Boolean(s.archived_at) === archived).map((s) => <div key={s.id} className="flex items-center gap-2 pr-2"><Link to="/satislar/$id" params={{ id: s.id }} className="flex flex-1 flex-wrap justify-between gap-2 p-3 hover:bg-muted">
+          {visibleSales.length === 0 && <p className="p-4 text-muted-foreground">Belge yok.</p>}
+          {visibleSales.map((s) => <div key={s.id} className="flex items-center gap-2 pr-2"><Link to="/satislar/$id" params={{ id: s.id }} className="flex flex-1 flex-wrap justify-between gap-2 p-3 hover:bg-muted">
             <span>#{s.doc_no} · {s.doc_type === "quote" ? "Teklif" : s.doc_type === "order" ? "Sipariş" : "Satış"}</span><span>{formatTL(s.total)} · {formatDateTime(s.created_at)}</span></Link><ArchiveButton kind="sale" id={s.id} archived={Boolean(s.archived_at)} /></div>)}
         </div>
       </div>

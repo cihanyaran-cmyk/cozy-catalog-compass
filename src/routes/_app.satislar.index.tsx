@@ -13,6 +13,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatTL, formatDate } from "@/lib/format";
 import { DOC_LABELS } from "@/lib/sales";
 import { downloadCsv } from "@/lib/reports";
+import { OrderTotal } from "@/components/app/OrderTotal";
+import { readAllRows } from "@/lib/order-summary";
 
 export const Route = createFileRoute("/_app/satislar/")({
   head: () => ({ meta: [
@@ -28,7 +30,7 @@ export const Route = createFileRoute("/_app/satislar/")({
 function SalesList() {
   const [type, setType] = useState("all");
   const [q, setQ] = useState("");
-  const list = useQuery({ queryKey: ["sales"], queryFn: async () => (await supabase.from("sales").select("*, customers(full_name)").order("created_at", { ascending: false }).limit(500)).data ?? [] });
+  const list = useQuery({ queryKey: ["sales"], queryFn: () => readAllRows((from, to) => supabase.from("sales").select("*, customers(full_name)").order("created_at", { ascending: false }).order("id").range(from, to)) });
   const term = q.trim().toLocaleLowerCase("tr");
   const rows = (list.data ?? []).filter((s) => (type === "archived" ? Boolean(s.archived_at) : !s.archived_at && (type === "all" || s.doc_type === type)) &&
     (!term || String(s.doc_no).includes(term) || (s.customers?.full_name ?? "").toLocaleLowerCase("tr").includes(term)));
@@ -41,6 +43,7 @@ function SalesList() {
         <Tabs value={type} onValueChange={setType}><TabsList><TabsTrigger value="all">Tümü</TabsTrigger><TabsTrigger value="quote">Teklifler</TabsTrigger><TabsTrigger value="order">Siparişler</TabsTrigger><TabsTrigger value="sale">Satışlar</TabsTrigger><TabsTrigger value="archived">Arşiv</TabsTrigger></TabsList></Tabs>
         <Input className="max-w-xs" placeholder="Belge no veya müşteri" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
+      <OrderTotal rows={rows} label={type === "quote" ? "Teklif toplamı" : type === "order" ? "Sipariş toplamı" : type === "sale" ? "Satış toplamı" : "Seçili belgeler toplamı"} loading={list.isPending} error={list.isError} />
       <div className="rounded-lg border bg-card"><Table>
         <TableHeader><TableRow><TableHead>No</TableHead><TableHead>Tarih</TableHead><TableHead>Tür</TableHead><TableHead>Müşteri</TableHead><TableHead className="text-right">Tutar</TableHead><TableHead className="text-right">Kalan</TableHead><TableHead /></TableRow></TableHeader>
         <TableBody>

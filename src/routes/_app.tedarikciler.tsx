@@ -16,6 +16,9 @@ import { formatTL } from "@/lib/format";
 import { Switch } from "@/components/ui/switch";
 import { Select as StatusSelect, SelectContent as StatusContent, SelectItem as StatusItem, SelectTrigger as StatusTrigger, SelectValue as StatusValue } from "@/components/ui/select";
 import { useAuth } from "@/lib/auth";
+import { SupplierOrderFilter } from "@/components/app/SupplierOrderFilter";
+import { OrderTotal } from "@/components/app/OrderTotal";
+import { purchaseMatches, readAllRows, totalsByParty } from "@/lib/order-summary";
 
 export const Route = createFileRoute("/_app/tedarikciler")({
   head: () => ({ meta: [
@@ -35,6 +38,7 @@ function Suppliers() {
   const canWrite = hasRole("accounting") || hasRole("warehouse");
   const qc = useQueryClient();
   const [activity, setActivity] = useState("active");
+  const [orderFilter, setOrderFilter] = useState("all");
   async function toggleActive(id: string, active: boolean) {
     const { error } = await supabase.from("suppliers").update({ active }).eq("id", id);
     if (error) toast.error(error.message); else { toast.success(active ? "Cari aktif yapıldı" : "Cari pasif yapıldı"); qc.invalidateQueries(); }
@@ -44,6 +48,9 @@ function Suppliers() {
   const [form, setForm] = useState(empty);
   const [q, setQ] = useState("");
   const list = useQuery({ queryKey: ["suppliers"], queryFn: async () => (await supabase.from("suppliers").select("*").order("name")).data ?? [] });
+  const orders = useQuery({ queryKey: ["supplier-order-totals"], queryFn: () => readAllRows((from, to) => supabase.from("purchase_orders").select("id,supplier_id,total,status,archived_at,supplier_approval_required,supplier_approved_at,production_orders(state)").is("archived_at", null).order("id").range(from, to)) });
+  const filteredOrders = (orders.data ?? []).filter(p => purchaseMatches(p, orderFilter));
+  const supplierTotals = totalsByParty(filteredOrders, p => p.supplier_id);
   const save = useMutation({
     mutationFn: async () => {
       const r = editing ? await supabase.from("suppliers").update(form).eq("id", editing.id) : await supabase.from("suppliers").insert(form);
@@ -62,24 +69,28 @@ function Suppliers() {
   const rows = (list.data ?? []).filter((s) =>
     (activity === "all" || s.active === (activity === "active")) &&
     (!term || s.name.toLocaleLowerCase("tr").includes(term) || (s.contact_name ?? "").toLocaleLowerCase("tr").includes(term) ||
-      (s.phone ?? "").includes(term) || (s.email ?? "").toLocaleLowerCase("tr").includes(term) || (s.tax_no ?? "").includes(term)));
+      (s.phone ?? "").includes(term) || (s.email ?? "").toLocaleLowerCase("tr").includes(term) || (s.tax_no ?? "").includes(term)) &&
+    (orderFilter === "all" || filteredOrders.some(p => p.supplier_id === s.id)));
   return (
     <div>
       <PageHeader title="Tedarikçiler" description={`${rows.length} tedarikçi`} actions={canWrite && <Button onClick={() => { setEditing(null); setForm(empty); setOpen(true); }}><Plus />Yeni Tedarikçi</Button>} />
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <StatusSelect value={activity} onValueChange={setActivity}><StatusTrigger className="w-40"><StatusValue /></StatusTrigger><StatusContent><StatusItem value="active">Aktif cariler</StatusItem><StatusItem value="passive">Pasif cariler</StatusItem><StatusItem value="all">Tüm cariler</StatusItem></StatusContent></StatusSelect>
+        <SupplierOrderFilter value={orderFilter} onChange={setOrderFilter} />
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input className="w-full max-w-xs pl-9" placeholder="Firma, yetkili, telefon, e-posta veya vergi no ara…" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
         {term && <Button variant="ghost" size="sm" onClick={() => setQ("")}>Aramayı temizle</Button>}
       </div>
+      <OrderTotal rows={filteredOrders.filter(p => rows.some(s => s.id === p.supplier_id))} label="Seçili tedarikçi siparişleri toplamı" loading={orders.isPending || list.isPending} error={orders.isError || list.isError} />
       <div className="rounded-lg border bg-card"><Table>
-        <TableHeader><TableRow><TableHead>Firma</TableHead><TableHead>Yetkili</TableHead><TableHead>Telefon</TableHead><TableHead className="text-right">Borcumuz</TableHead><TableHead /></TableRow></TableHeader>
+        <TableHeader><TableRow><TableHead>Firma</TableHead><TableHead>Yetkili</TableHead><TableHead>Telefon</TableHead><TableHead className="text-right">Seçili siparişler</TableHead><TableHead className="text-right">Borcumuz</TableHead><TableHead /></TableRow></TableHeader>
         <TableBody>
-          {rows.length === 0 && <TableRow><TableCell colSpan={5} className="py-10 text-center text-muted-foreground">{term ? "Aramanızla eşleşen tedarikçi bulunamadı." : "Henüz tedarikçi yok."}</TableCell></TableRow>}
+          {rows.length === 0 && <TableRow><TableCell colSpan={6} className="py-10 text-center text-muted-foreground">{orders.isPending || list.isPending ? "Yükleniyor…" : "Seçiminizle eşleşen tedarikçi bulunamadı."}</TableCell></TableRow>}
           {rows.map((s) => (
             <TableRow key={s.id}><TableCell className="font-medium"><Link to="/tedarikci-cari/$id" params={{ id: s.id }} className="text-primary hover:underline">{s.name}</Link></TableCell><TableCell>{s.contact_name}</TableCell><TableCell>{s.phone}</TableCell>
+              <TableCell className="text-right whitespace-nowrap">{orders.isError ? "—" : orders.isPending ? "…" : formatTL(supplierTotals.get(s.id) ?? 0)}</TableCell>
               <TableCell className="text-right">{formatTL(s.balance)}</TableCell>
               <TableCell className="whitespace-nowrap text-right"><Button asChild variant="outline" size="sm" className="mr-2"><Link to="/tedarikci-cari/$id" params={{ id: s.id }}>Siparişler / Cari</Link></Button>{canWrite && <>
                 <label className="inline-flex items-center gap-2 mr-2 text-xs"><Switch aria-label={`${s.name} aktif`} checked={s.active} onCheckedChange={v => toggleActive(s.id, v)} />{s.active ? "Aktif" : "Pasif"}</label>

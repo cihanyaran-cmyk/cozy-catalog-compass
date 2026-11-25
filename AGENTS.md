@@ -50,3 +50,4 @@ use the editor.
 - Partial shipments go only through `ship_sale_items` (tracks `sale_items.shipped_qty`, receives that item's ready supplier purchase, issues only un-issued stock); deliveries of procured documents are capped by shipped quantity — avoids delivering goods not yet received.
 - `sales.manual_procurement` makes shortage lines wait for per-line `order_production_line` instead of auto-converting — lets staff approve supplier orders one by one.
 - Supplier purchase views render descriptions through production lines linked to their exact sale item, not by matching product IDs — preserves independent customer line notes and supplier specifications.
+- Order summaries and supplier status filters use shared browser-safe helpers and paginated reads; totals follow the visible filter and exclude cancelled amounts — prevents truncated or inconsistent totals across list and ledger views.
