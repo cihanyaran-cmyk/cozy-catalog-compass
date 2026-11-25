@@ -18,6 +18,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatTL } from "@/lib/format";
+import { productStats, emptyStats } from "@/lib/product-stats";
+import { readAllRows } from "@/lib/order-summary";
 import { profitOf } from "@/lib/stock";
 import { useAuth } from "@/lib/auth";
 
@@ -52,6 +54,8 @@ function Products() {
   const [markup, setMarkup] = useState(() => typeof window === "undefined" ? "65" : localStorage.getItem("ca-markup-pct") ?? "65");
   const [showBuy, setShowBuy] = useState(() => typeof window === "undefined" ? true : localStorage.getItem("ca-col-buy") !== "0");
   const [showProfit, setShowProfit] = useState(() => typeof window === "undefined" ? true : localStorage.getItem("ca-col-profit") !== "0");
+  const [showStats, setShowStats] = useState(() => typeof window === "undefined" ? true : localStorage.getItem("ca-col-stats") !== "0");
+  const toggleStats = () => setShowStats((v) => { localStorage.setItem("ca-col-stats", v ? "0" : "1"); return !v; });
   const toggleBuy = () => setShowBuy((v) => { localStorage.setItem("ca-col-buy", v ? "0" : "1"); return !v; });
   const toggleProfit = () => setShowProfit((v) => { localStorage.setItem("ca-col-profit", v ? "0" : "1"); return !v; });
   function nextCode() {
@@ -76,6 +80,13 @@ function Products() {
   const cats = useQuery({ queryKey: ["categories"], queryFn: async () => (await supabase.from("categories").select("*").order("name")).data ?? [] });
   const sups = useQuery({ queryKey: ["suppliers"], queryFn: async () => (await supabase.from("suppliers").select("*").order("name")).data ?? [] });
   const list = useQuery({ queryKey: ["products"], queryFn: async () => (await supabase.from("products").select("*").order("name")).data ?? [] });
+  const stats = useQuery({ queryKey: ["product-doc-stats"], queryFn: async () => {
+    const [sl, bl] = await Promise.all([
+      readAllRows((a, b) => supabase.from("sale_items").select("product_id,quantity,line_total,sales(doc_type,status,archived_at)").range(a, b)),
+      readAllRows((a, b) => supabase.from("purchase_items").select("product_id,quantity,unit_cost,purchase_orders(status,archived_at)").range(a, b)),
+    ]);
+    return productStats(sl as never, bl as never);
+  } });
   const stock = useQuery({ queryKey: ["stock"], queryFn: async () => (await supabase.from("stock").select("*")).data ?? [] });
 
   const total = (pid: string) => (stock.data ?? []).filter((s) => s.product_id === pid).reduce((a, s) => a + s.quantity, 0);
@@ -139,11 +150,13 @@ function Products() {
           <SelectContent><SelectItem value="all">Tüm kategoriler</SelectItem>{cats.data?.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}</SelectContent></Select>
         <label className="flex items-center gap-2 text-sm"><Checkbox checked={showBuy} onCheckedChange={toggleBuy} />Alış fiyatı</label>
         <label className="flex items-center gap-2 text-sm"><Checkbox checked={showProfit} onCheckedChange={toggleProfit} />Kârlılık</label>
+        <label className="flex items-center gap-2 text-sm"><Checkbox checked={showStats} onCheckedChange={toggleStats} />Teklif / Sipariş / Satış / Alım</label>
       </div>
       <div className="rounded-lg border bg-card">
         <Table>
           <TableHeader><TableRow><TableHead>Kod</TableHead><TableHead>Ürün</TableHead><TableHead className="hidden md:table-cell">Varyant</TableHead>
-            {showBuy && <TableHead className="text-right">Alış</TableHead>}<TableHead className="text-right">Satış</TableHead>{showProfit && <TableHead className="hidden lg:table-cell text-right">Kâr</TableHead>}<TableHead className="text-right">Stok</TableHead><TableHead /></TableRow></TableHeader>
+            {showBuy && <TableHead className="text-right">Alış</TableHead>}<TableHead className="text-right">Satış</TableHead>{showProfit && <TableHead className="hidden lg:table-cell text-right">Kâr</TableHead>}<TableHead className="text-right">Stok</TableHead>
+            {showStats && <><TableHead className="text-right">Teklif</TableHead><TableHead className="text-right">Sipariş</TableHead><TableHead className="text-right">Satış adet</TableHead><TableHead className="text-right">Alım</TableHead></>}<TableHead /></TableRow></TableHeader>
           <TableBody>
             {rows.length === 0 && <TableRow><TableCell colSpan={7} className="py-10 text-center text-muted-foreground">{list.isLoading ? "Yükleniyor…" : "Ürün bulunamadı."}</TableCell></TableRow>}
             {rows.map((p) => { const t = total(p.id); const pr = profitOf(p.purchase_price, p.sale_price, p.vat_rate); return (
@@ -156,11 +169,20 @@ function Products() {
                 <TableCell className="text-right">{formatTL(p.sale_price)}</TableCell>
                 {showProfit && <TableCell className="hidden lg:table-cell text-right">{formatTL(pr.amount)} <span className="text-xs text-muted-foreground">%{pr.margin.toFixed(0)}</span></TableCell>}
                 <TableCell className={`text-right font-medium ${!p.is_set && t <= p.min_stock ? "text-destructive" : ""}`}>{p.is_set ? "—" : t}</TableCell>
+                {showStats && (() => { const st = stats.data?.get(p.id) ?? emptyStats(); return [st.quote, st.order, st.sale, st.purchase].map((x, i) =>
+                  <TableCell key={i} className="whitespace-nowrap text-right"><div className="font-medium">{x.qty}</div><div className="text-xs text-muted-foreground">{formatTL(x.amount)}</div></TableCell>); })()}
                 <TableCell className="whitespace-nowrap text-right">{canWrite && <>
                   <Button size="icon" variant="ghost" aria-label="Düzenle" onClick={() => openEdit(p)}><Pencil /></Button>
                   <Button size="icon" variant="ghost" aria-label="Sil" onClick={() => { if (confirm(`${p.name} silinsin mi?`)) remove.mutate(p.id); }}><Trash2 /></Button></>}
                 </TableCell>
               </TableRow>); })}
+            {showStats && rows.length > 0 && (() => { const sum = emptyStats(); for (const p of rows) { const st = stats.data?.get(p.id); if (!st) continue;
+              for (const k of ["quote", "order", "sale", "purchase"] as const) { sum[k].qty += st[k].qty; sum[k].amount += st[k].amount; } }
+              const sold = sum.order.amount + sum.sale.amount;
+              return <TableRow className="bg-muted/50 font-semibold">
+                <TableCell colSpan={3 + (showBuy ? 1 : 0) + 1 + (showProfit ? 1 : 0) + 1} className="text-right">Toplam (alım {formatTL(sum.purchase.amount)} · satış {formatTL(sold)})</TableCell>
+                {[sum.quote, sum.order, sum.sale, sum.purchase].map((x, i) => <TableCell key={i} className="whitespace-nowrap text-right"><div>{x.qty}</div><div className="text-xs">{formatTL(x.amount)}</div></TableCell>)}
+                <TableCell /></TableRow>; })()}
           </TableBody>
         </Table>
       </div>
