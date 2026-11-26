@@ -1854,6 +1854,10 @@ export type Database = {
         Args: { _id: string; _status: string }
         Returns: undefined
       }
+      set_payment_entry_date: {
+        Args: { _date: string; _id: string; _kind: string }
+        Returns: undefined
+      }
       set_purchase_approval: {
         Args: { _approve?: boolean; _purchase: string; _required: boolean }
         Returns: undefined
