@@ -10,10 +10,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TransferEditButton, usePartyTransfers } from "./TransferEditButton";
+import { transferForEntry } from "@/lib/transfer-history";
 
 export function SupplierAdjustments({ supplierId }: { supplierId: string }) {
   const { hasRole, session } = useAuth();
   const canEdit = hasRole("accounting");
+  const transfers = usePartyTransfers("supplier", supplierId);
   const qc = useQueryClient();
   const explain = useServerFn(explainSupplierBalance);
   const [direction, setDirection] = useState<"increase" | "decrease">("increase");
@@ -57,7 +60,7 @@ export function SupplierAdjustments({ supplierId }: { supplierId: string }) {
       <Textarea aria-label="Açıklama" placeholder="Açıklama (ör. fiyat farkı faturası)" rows={1} maxLength={500} value={description} onChange={(e) => setDescription(e.target.value)} />
       <Button type="submit" disabled={saving}>{saving ? "Kaydediliyor…" : "Hareketi işle"}</Button></form>}
     <Table><TableHeader><TableRow><TableHead>Tarih</TableHead><TableHead>Açıklama</TableHead><TableHead className="text-right">Tutar</TableHead></TableRow></TableHeader><TableBody>
-      {list.data?.map((a) => <TableRow key={a.id}><TableCell>{formatDate(a.created_at)}</TableCell><TableCell>{a.description}</TableCell><TableCell className="text-right">{a.direction === "increase" ? "+" : "−"}{formatTL(a.amount)}</TableCell></TableRow>)}
+      {list.data?.map((a) => <TableRow key={a.id}><TableCell>{formatDate(a.created_at)}</TableCell><TableCell>{a.description}{(() => { const transfer = transferForEntry(transfers.data ?? [], a.description); return transfer ? <TransferEditButton transfer={transfer} /> : null; })()}</TableCell><TableCell className="text-right">{a.direction === "increase" ? "+" : "−"}{formatTL(a.amount)}</TableCell></TableRow>)}
       {!list.data?.length && <TableRow><TableCell colSpan={3} className="py-6 text-center text-muted-foreground">Elle girilmiş hareket yok.</TableCell></TableRow>}
     </TableBody></Table>
   </section>;

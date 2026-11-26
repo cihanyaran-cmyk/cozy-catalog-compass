@@ -95,3 +95,6 @@ Proje çok büyük olduğu için tek seferde değil, birbirine bağlı çalışa
 ## Belge türünü geri değiştirme
 - [x] Satıştan siparişe / teklife ve siparişten teklife dönüş; mevcut stok, tahsilat ve tedarik kayıtlarını koruma
 - [x] Tekrar ileri dönüşte mükerrer kayıt oluşmadığını test ve geçici satış kullanıcısıyla oturumlu ekran kontrolüyle doğrulama
+
+## Cari virman düğmeleri
+- [x] Virman geçmişi ve müşteri/tedarikçi cari satırlarında ortak düzenleme ve silme düğmeleri; dar ekranda test hesabıyla pencere ve silme onayı kontrolü (mevcut kayıtlar değiştirilmedi)

@@ -42,6 +42,7 @@ use the editor.
 - Manual supplier balance corrections go only through `supplier_balance_adjustments` (insert-only, trigger updates balance, audited); AI explanations are advisory server-side reads — keeps every balance change traceable.
 
 - Finance transfers use one role-checked database transaction and existing ledger triggers; cash-to-cash entries are excluded from cash-flow income/expense to avoid double counting.
+- Transfer edit/delete controls are shared across transfer history and customer/supplier statements, linking original posting notes by exact transfer UUID to active records — prevents editing unrelated payments or audit corrections.
 - Cash movement revisions use a role-checked database function with audited soft cancellation and atomic linked payment/transfer corrections; cancelled entries are excluded from operational lists to preserve balances and history.
 - Document removal archives records with restore controls and revokes portal capabilities, preserving posted stock and financial history.
 - Product uploads use private Storage objects with expiring signed URLs and warehouse-role upload policies to keep catalog media staff-only.

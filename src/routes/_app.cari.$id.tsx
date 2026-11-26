@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PaymentForm } from "@/components/app/PaymentForm";
 import { PaymentEditButton } from "@/components/app/PaymentEditButton";
+import { TransferEditButton, usePartyTransfers } from "@/components/app/TransferEditButton";
+import { transferForEntry } from "@/lib/transfer-history";
 import { formatTL, formatDateTime } from "@/lib/format";
 import { OrderTotal } from "@/components/app/OrderTotal";
 import { readAllRows } from "@/lib/order-summary";
@@ -26,6 +28,7 @@ export const Route = createFileRoute("/_app/cari/$id")({
 function Statement() {
   const { id } = Route.useParams();
   const [archived, setArchived] = useState(false);
+  const transfers = usePartyTransfers("customer", id);
   const c = useQuery({ queryKey: ["customer", id], queryFn: async () => (await supabase.from("customers").select("*").eq("id", id).single()).data });
   const led = useQuery({ queryKey: ["ledger", id], queryFn: async () => (await supabase.from("customer_ledger").select("*").eq("customer_id", id).order("created_at")).data ?? [] });
   const sales = useQuery({ queryKey: ["cust-sales", id], queryFn: () => readAllRows((from, to) => supabase.from("sales").select("id,doc_no,doc_type,status,total,created_at,archived_at").eq("customer_id", id).order("created_at", { ascending: false }).order("id").range(from, to)) });
@@ -58,7 +61,7 @@ function Statement() {
           {rows.length === 0 && <TableRow><TableCell colSpan={5} className="py-8 text-center text-muted-foreground">Hareket yok.</TableCell></TableRow>}
           {rows.map((r) => (
             <TableRow key={r.id}><TableCell className="whitespace-nowrap text-muted-foreground">{formatDateTime(r.created_at)}</TableCell>
-              <TableCell>{r.sale_id ? <Link to="/satislar/$id" params={{ id: r.sale_id }} className="hover:underline">{r.description}</Link> : r.description}</TableCell>
+              <TableCell>{r.sale_id ? <Link to="/satislar/$id" params={{ id: r.sale_id }} className="hover:underline">{r.description}</Link> : r.description}{(() => { const transfer = transferForEntry(transfers.data ?? [], r.description); return transfer ? <TransferEditButton transfer={transfer} /> : null; })()}</TableCell>
               <TableCell className="text-right">{r.entry_type === "debit" ? formatTL(r.amount) : ""}</TableCell>
               <TableCell className="text-right">{r.entry_type === "credit" ? formatTL(r.amount) : ""}{(() => { const p = r.payment_id ? payMap.get(r.payment_id) : undefined; if (!p || shown.has(p.id)) return null; shown.add(p.id); return <PaymentEditButton kind="customer" id={p.id} amount={Number(p.amount)} createdAt={p.created_at} />; })()}</TableCell>
               <TableCell className="text-right font-medium">{formatTL(r.run)}</TableCell></TableRow>))}
