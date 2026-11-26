@@ -78,11 +78,13 @@ function Purchases() {
     const { error } = await supabase.from("purchase_orders").update({ status: "cancelled" }).eq("id", id);
     if (error) toast.error(error.message); else qc.invalidateQueries({ queryKey: ["purchases"] });
   }
+  const [payDate, setPayDate] = useState(new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Istanbul" }));
   async function paySupplier(e: React.FormEvent) {
     e.preventDefault();
     const a = Number(pay.amount);
     if (!pay.supplier_id || !pay.account_id || !(a > 0)) { toast.error("Tedarikçi, hesap ve tutar seçin."); return; }
-    const { error } = await supabase.from("supplier_payments").insert({ supplier_id: pay.supplier_id, account_id: pay.account_id, amount: a, note: pay.note || null });
+    const { data: ins, error } = await supabase.from("supplier_payments").insert({ supplier_id: pay.supplier_id, account_id: pay.account_id, amount: a, note: pay.note || null }).select("id").single();
+    if (!error && ins && payDate !== new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Istanbul" })) { const d = await supabase.rpc("set_payment_entry_date", { _kind: "supplier_payment", _id: ins.id, _date: payDate }); if (d.error) toast.error("Ödeme kaydedildi ama tarih değiştirilemedi: " + d.error.message); }
     if (error) { toast.error(error.message); return; }
     toast.success("Tedarikçi ödemesi kaydedildi"); setPay({ ...pay, amount: "", note: "" }); qc.invalidateQueries();
   }
@@ -102,6 +104,7 @@ function Purchases() {
         <h2 className="w-full font-semibold">Tedarikçiye ödeme</h2>
         <AccountSearch hideLabel className="w-56" title="Tedarikçi" placeholder="Tedarikçi" value={pay.supplier_id} onChange={(v) => setPay({ ...pay, supplier_id: v })} options={(suppliers.data ?? []).filter(s => s.active).map((s) => ({ key: s.id, label: `${s.name} (${formatTL(s.balance)})` }))} />
         <AccountSearch hideLabel className="w-48" title="Kasa / banka" placeholder="Kasa / banka" value={pay.account_id} onChange={(v) => setPay({ ...pay, account_id: v })} options={(accounts.data ?? []).map((a) => ({ key: a.id, label: a.name }))} />
+        <Input className="w-40" type="date" title="Tarih" value={payDate} onChange={(e) => setPayDate(e.target.value)} />
         <Input className="w-36" type="number" min="0" step="0.01" placeholder="Tutar ₺" value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} />
         <Input className="w-48 flex-1" placeholder="Açıklama" value={pay.note} onChange={(e) => setPay({ ...pay, note: e.target.value })} />
         <Button type="submit">Öde</Button><Button asChild variant="outline"><Link to="/virman">Virman</Link></Button>

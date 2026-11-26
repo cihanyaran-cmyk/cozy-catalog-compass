@@ -38,11 +38,13 @@ function Transfers() {
  } });
  const names = new Map(accounts.data?.map(a => [a.key, a.name]));
  const label = (kind: string, id: string) => names.get(`${kind}:${id}`) ?? "Hesap";
+ const [entryDate, setEntryDate] = useState(new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Istanbul" }));
  async function submit(e: React.FormEvent) {
   e.preventDefault(); const n = Number(amount); const error = validateTransfer(source, target, n, description); if (error) { toast.error(error); return; }
   const from = accounts.data?.find(a => a.key === source); const to = accounts.data?.find(a => a.key === target); if (!from || !to) return;
   setBusy(true);
   const r = await supabase.rpc("post_finance_transfer", { _source_kind: from.kind, _source_id: from.id, _target_kind: to.kind, _target_id: to.id, _amount: n, _description: description });
+  if (!r.error && r.data && entryDate !== new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Istanbul" })) { const d = await supabase.rpc("set_transfer_date", { _id: r.data, _date: entryDate }); if (d.error) toast.error("Virman kaydedildi ama tarih değiştirilemedi: " + d.error.message); }
   setBusy(false); if (r.error) { toast.error(r.error.message); return; }
   toast.success("Virman kaydedildi; hesaplar güncellendi"); setAmount(""); setDescription(""); await qc.invalidateQueries();
  }
@@ -51,6 +53,7 @@ function Transfers() {
   {accounts.isError || history.isError ? <p role="alert" className="text-destructive">Virman bilgileri yüklenemedi.</p> : null}
   {hasRole("accounting") ? <form onSubmit={submit} className="grid gap-4 border-y py-6 sm:grid-cols-2">
    {selector(source, setSource, "Kaynak hesap", target)}{selector(target, setTarget, "Hedef hesap", source)}
+   <div className="space-y-2"><Label htmlFor="transfer-date">Tarih</Label><Input id="transfer-date" type="date" required value={entryDate} onChange={e => setEntryDate(e.target.value)} /></div>
    <div className="space-y-2"><Label htmlFor="transfer-amount">Tutar ₺</Label><Input id="transfer-amount" type="number" min="0.01" step="0.01" required value={amount} onChange={e => setAmount(e.target.value)} /></div>
    <div className="space-y-2"><Label htmlFor="transfer-note">Açıklama</Label><Input id="transfer-note" minLength={3} maxLength={500} required value={description} onChange={e => setDescription(e.target.value)} /></div>
    <div className="flex flex-wrap gap-3 sm:col-span-2"><Button type="submit" disabled={busy || accounts.isLoading}><ArrowRightLeft />Virman yap</Button><Button type="button" variant="outline" size="icon" aria-label="Kaynak ve hedefi değiştir" title="Kaynak ve hedefi değiştir" onClick={() => { setSource(target); setTarget(source); }}><ArrowRightLeft /></Button></div>
