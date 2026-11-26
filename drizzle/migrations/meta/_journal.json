@@ -211,6 +211,13 @@
       "when": 1795593034657,
       "tag": "0029_persist_profile_menu_order",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1795680899073,
+      "tag": "0030_reversible_sale_document_type",
+      "breakpoints": true
     }
   ]
 }

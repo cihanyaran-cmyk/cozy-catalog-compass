@@ -91,3 +91,7 @@ Proje çok büyük olduğu için tek seferde değil, birbirine bağlı çalışa
 - [x] Kişisel menü sırasını hesapta saklama ve eski tarayıcı sırasını aktarma
 - [x] Hızlı taşımalarda son sırayı, masaüstü ve telefonda aynı menüyü koruma
 - [x] Yenileme, sayfalar arası geçiş ve yeni tarayıcı oturumunda kontrol
+
+## Belge türünü geri değiştirme
+- [x] Satıştan siparişe / teklife ve siparişten teklife dönüş; mevcut stok, tahsilat ve tedarik kayıtlarını koruma
+- [x] Tekrar ileri dönüşte mükerrer kayıt oluşmadığını test ve geçici satış kullanıcısıyla oturumlu ekran kontrolüyle doğrulama

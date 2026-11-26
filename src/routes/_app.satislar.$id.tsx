@@ -2,10 +2,12 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { PaymentEditButton } from "@/components/app/PaymentEditButton";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { useState } from "react";
 import { Pencil, Printer } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "@/components/ui/alert-dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PaymentForm } from "@/components/app/PaymentForm";
 import { OrderTracking } from "@/components/app/OrderTracking";
@@ -15,6 +17,7 @@ import { ArchiveButton } from "@/components/app/ArchiveButton";
 import { ProductionWorkflow } from "@/components/app/ProductionWorkflow";
 import { formatTL, formatDate, formatDateTime } from "@/lib/format";
 import { DOC_LABELS, METHOD_LABELS } from "@/lib/sales";
+import { documentConversionTargets, type DocumentType } from "@/lib/document-conversion";
 
 export const Route = createFileRoute("/_app/satislar/$id")({
   head: () => ({ meta: [
@@ -31,6 +34,8 @@ function SaleDetail() {
   const { id } = Route.useParams();
   const qc = useQueryClient();
   const nav = useNavigate();
+  const [conversion, setConversion] = useState<DocumentType | null>(null);
+  const [converting, setConverting] = useState(false);
   const sale = useQuery({ queryKey: ["sale", id], queryFn: async () => {
     const { data, error } = await supabase.from("sales").select("*, customers(*), warehouses(name)").eq("id", id).single();
     if (error) throw error; return data;
@@ -41,11 +46,19 @@ function SaleDetail() {
   if (!s) return <p className="text-muted-foreground">{sale.isError ? "Belge bulunamadı." : "Yükleniyor…"}</p>;
   const rem = Number(s.total) - Number(s.paid);
 
-  async function confirm(as: "order" | "sale") {
-    const { error } = await supabase.rpc("confirm_sale", { _id: id, _as: as });
-    if (error) { toast.error(error.message); return; }
-    toast.success(as === "sale" ? "Satışa dönüştürüldü" : "Siparişe dönüştürüldü");
-    qc.invalidateQueries();
+  async function confirm(as: DocumentType) {
+    setConverting(true);
+    try {
+      const { error } = await supabase.rpc("confirm_sale", { _id: id, _as: as });
+      if (error) throw error;
+      toast.success(as === "quote" ? "Teklife dönüştürüldü" : as === "sale" ? "Satışa dönüştürüldü" : "Siparişe dönüştürüldü");
+      setConversion(null);
+      await qc.invalidateQueries();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : (error as { message?: string }).message ?? "Belge dönüştürülemedi");
+    } finally {
+      setConverting(false);
+    }
   }
 
   return (
@@ -53,14 +66,32 @@ function SaleDetail() {
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3 print:hidden">
         <Link to="/satislar" className="text-sm text-muted-foreground hover:text-foreground">← Satışlar</Link>
         <div className="flex flex-wrap gap-2">
-          {!s.archived_at && s.doc_type === "quote" && <><Button variant="secondary" onClick={() => confirm("order")}>Stoktan siparişe dönüştür</Button><Button onClick={() => confirm("sale")}>Satışa dönüştür</Button>
-            </>}
-          {!s.archived_at && s.doc_type === "order" && <Button onClick={() => confirm("sale")}>Satışa dönüştür</Button>}
+          {documentConversionTargets(s.doc_type, Boolean(s.archived_at), s.status).map(target => (
+            <Button key={target} variant={target === "sale" ? "default" : "secondary"} disabled={converting}
+              onClick={() => s.confirmed_at ? setConversion(target) : void confirm(target)}>
+              {target === "quote" ? "Teklife dönüştür" : target === "order" ? "Siparişe dönüştür" : "Satışa dönüştür"}
+            </Button>
+          ))}
           {!s.archived_at && s.confirmed_at && !["delivered","cancelled","completed"].includes(s.status) && <Button variant="outline" onClick={() => nav({ to: "/satislar/yeni", search: { edit: id } })}><Pencil />Düzenle</Button>}
           <ArchiveButton kind="sale" id={id} archived={Boolean(s.archived_at)} onDone={() => nav({ to: "/satislar" })} />
           <Button variant="outline" onClick={() => window.print()}><Printer />Yazdır</Button>
         </div>
       </div>
+
+      <AlertDialog open={conversion !== null} onOpenChange={open => { if (!open && !converting) setConversion(null); }}>
+        <AlertDialogContent className="max-h-[90vh] w-[calc(100%-2rem)] overflow-y-auto">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{conversion === "quote" ? "Teklife dönüştürülsün mü?" : conversion === "order" ? "Siparişe dönüştürülsün mü?" : "Satışa dönüştürülsün mü?"}</AlertDialogTitle>
+            <AlertDialogDescription>Belge numarası ve ürünler korunacak. Mevcut tahsilatlar, cari borç, stok, teslimat ve tedarik kayıtları değişmeyecek; yeniden işlenmeyecek.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={converting}>Vazgeç</AlertDialogCancel>
+            <AlertDialogAction disabled={converting} onClick={event => { event.preventDefault(); if (conversion) void confirm(conversion); }}>
+              {converting ? "Dönüştürülüyor…" : "Dönüştür"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <div className="rounded-lg border bg-card p-6 print:border-0 print:p-0">
         <div className="flex flex-wrap items-start justify-between gap-4 border-b pb-4">
@@ -92,7 +123,7 @@ function SaleDetail() {
           {Number(s.shipping_fee) > 0 && <Row l="Nakliye" v={s.shipping_fee} />}
           {Number(s.assembly_fee) > 0 && <Row l="Montaj" v={s.assembly_fee} />}
           <div className="flex justify-between border-t pt-2 text-lg font-semibold"><span>Toplam</span><span>{formatTL(s.total)}</span></div>
-          {s.doc_type !== "quote" && <><Row l="Ödenen" v={s.paid} /><div className={`flex justify-between font-medium ${rem > 0 ? "text-destructive" : ""}`}><span>Kalan</span><span>{formatTL(rem)}</span></div></>}
+          {(s.doc_type !== "quote" || s.confirmed_at) && <><Row l="Ödenen" v={s.paid} /><div className={`flex justify-between font-medium ${rem > 0 ? "text-destructive" : ""}`}><span>Kalan</span><span>{formatTL(rem)}</span></div></>}
         </div>
         {s.notes && <p className="mt-6 whitespace-pre-wrap border-t pt-4 text-sm">{s.notes}</p>}
         <div className="mt-12 hidden grid-cols-2 gap-8 text-center text-sm print:grid"><div className="border-t pt-2">Satıcı</div><div className="border-t pt-2">Müşteri</div></div>
@@ -102,14 +133,14 @@ function SaleDetail() {
       {s.archived_at && <p className="mt-5 text-muted-foreground">Bu belge arşivde; stok ve cari geçmişi korunuyor.</p>}
       {!s.archived_at && s.confirmed_at && s.status !== "completed" && <OrderTracking sale={s} items={items.data ?? []} />}
 
-      {!s.archived_at && s.doc_type !== "quote" && (
+      {!s.archived_at && (s.doc_type !== "quote" || s.confirmed_at) && (
         <div className="mt-6 space-y-3 rounded-lg border bg-card p-5 print:hidden">
           <h2 className="font-display text-lg font-semibold">Tahsilatlar</h2>
           {pays.data?.map((p) => <div key={p.id} className="flex justify-between text-sm"><span>{formatDateTime(p.created_at)} · {METHOD_LABELS[p.method]}{p.note ? ` · ${p.note}` : ""}</span><span className="flex items-center gap-1">{formatTL(p.amount)}<PaymentEditButton kind="customer" id={p.id} amount={Number(p.amount)} createdAt={p.created_at} /></span></div>)}
           {rem > 0 && s.customer_id && <PaymentForm customerId={s.customer_id} saleId={id} suggested={rem} />}
         </div>
       )}
-      {!s.archived_at && s.doc_type !== "quote" && s.customer_id && <InstallmentPlan saleId={id} customerId={s.customer_id} remaining={rem} />}
+      {!s.archived_at && (s.doc_type !== "quote" || s.confirmed_at) && s.customer_id && <InstallmentPlan saleId={id} customerId={s.customer_id} remaining={rem} />}
     </div>
   );
 }
