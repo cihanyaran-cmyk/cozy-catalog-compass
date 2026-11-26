@@ -1862,6 +1862,10 @@ export type Database = {
         Args: { _production: string; _required: boolean }
         Returns: undefined
       }
+      set_transfer_date: {
+        Args: { _date: string; _id: string }
+        Returns: undefined
+      }
       ship_sale_items: {
         Args: { _items: Json; _sale: string }
         Returns: undefined

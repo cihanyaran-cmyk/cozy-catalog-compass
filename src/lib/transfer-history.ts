@@ -1,4 +1,4 @@
-export type EditableTransfer = { id: string; amount: number; description: string; cancelled_at: string | null };
+export type EditableTransfer = { id: string; amount: number; description: string; cancelled_at: string | null; created_at?: string };
 
 // Only original posting notes contain the transfer ID. Corrections remain audit history.
 export function transferForEntry(transfers: EditableTransfer[], description: string | null) {

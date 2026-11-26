@@ -225,6 +225,13 @@
       "when": 1795693600302,
       "tag": "0031_cancel_payments_revise_transfers",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1795697994893,
+      "tag": "0032_set_transfer_date",
+      "breakpoints": true
     }
   ]
 }
