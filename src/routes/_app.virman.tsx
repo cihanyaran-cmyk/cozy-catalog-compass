@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/app/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { AccountSearch } from "@/components/app/AccountSearch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatTL, formatDateTime } from "@/lib/format";
@@ -45,7 +46,7 @@ function Transfers() {
   setBusy(false); if (r.error) { toast.error(r.error.message); return; }
   toast.success("Virman kaydedildi; hesaplar güncellendi"); setAmount(""); setDescription(""); await qc.invalidateQueries();
  }
- function selector(value: string, change: (s: string) => void, title: string, exclude: string) { return <div className="space-y-2"><Label>{title}</Label><Select value={value} onValueChange={change}><SelectTrigger className="w-full" aria-label={title}><SelectValue placeholder="Hesap seçin" /></SelectTrigger><SelectContent>{accounts.data?.filter(a => a.active && a.key !== exclude).map(a => <SelectItem key={a.key} value={a.key}>{a.name} · {formatTL(a.balance)}</SelectItem>)}</SelectContent></Select></div>; }
+ function selector(value: string, change: (s: string) => void, title: string, exclude: string) { return <AccountSearch value={value} onChange={change} title={title} options={(accounts.data ?? []).filter(a => a.active && a.key !== exclude).map(a => ({ key: a.key, label: `${a.name} · ${formatTL(a.balance)}` }))} />; }
  return <div className="space-y-6"><PageHeader title="Virman" />
   {accounts.isError || history.isError ? <p role="alert" className="text-destructive">Virman bilgileri yüklenemedi.</p> : null}
   {hasRole("accounting") ? <form onSubmit={submit} className="grid gap-4 border-y py-6 sm:grid-cols-2">
