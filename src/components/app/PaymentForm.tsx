@@ -21,6 +21,10 @@ export function PaymentForm({ customerId, saleId, suggested }: { customerId: str
     e.preventDefault();
     const a = Number(amount);
     if (!(a > 0)) { toast.error("Tutar girin."); return; }
+    const { data: cu } = await supabase.from("customers").select("balance").eq("id", customerId).maybeSingle();
+    const debt = Number(cu?.balance ?? 0);
+    if (debt <= 0 && !window.confirm("Bu müşterinin borcu yok. Yine de tahsilat girmek istediğinizden emin misiniz?")) return;
+    if (debt > 0 && a > debt && !window.confirm(`Müşterinin borcu ${debt.toLocaleString("tr-TR")} ₺. Daha fazla tahsilat girmek istediğinizden emin misiniz?`)) return;
     setBusy(true);
     const { error } = await supabase.from("payments").insert({ customer_id: customerId, sale_id: saleId ?? null, method, amount: a, note: note || null, account_id: account === "none" ? null : account });
     setBusy(false);

@@ -1741,6 +1741,10 @@ export type Database = {
         Args: { _id: string; _reason: string }
         Returns: undefined
       }
+      cancel_payment: {
+        Args: { _id: string; _kind: string }
+        Returns: undefined
+      }
       close_stock_count: { Args: { _id: string }; Returns: undefined }
       confirm_sale: { Args: { _as?: string; _id: string }; Returns: undefined }
       convert_production: { Args: { _sale: string }; Returns: undefined }
@@ -1808,6 +1812,15 @@ export type Database = {
       }
       revise_payment: {
         Args: { _amount: number; _date: string; _id: string; _kind: string }
+        Returns: undefined
+      }
+      revise_transfer: {
+        Args: {
+          _amount: number
+          _cancel?: boolean
+          _description: string
+          _id: string
+        }
         Returns: undefined
       }
       sale_issued_qty: {

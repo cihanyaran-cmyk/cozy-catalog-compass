@@ -218,6 +218,13 @@
       "when": 1795680899073,
       "tag": "0030_reversible_sale_document_type",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1795693600302,
+      "tag": "0031_cancel_payments_revise_transfers",
+      "breakpoints": true
     }
   ]
 }
