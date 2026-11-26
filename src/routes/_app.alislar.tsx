@@ -1,3 +1,4 @@
+import { AccountSearch } from "@/components/app/AccountSearch";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -99,10 +100,8 @@ function Purchases() {
 
       {canPay && <form onSubmit={paySupplier} className="flex flex-wrap items-end gap-2 rounded-lg border bg-card p-4">
         <h2 className="w-full font-semibold">Tedarikçiye ödeme</h2>
-        <Select value={pay.supplier_id} onValueChange={(v) => setPay({ ...pay, supplier_id: v })}><SelectTrigger className="w-56"><SelectValue placeholder="Tedarikçi" /></SelectTrigger>
-          <SelectContent>{suppliers.data?.filter(s => s.active).map((s) => <SelectItem key={s.id} value={s.id}>{s.name} ({formatTL(s.balance)})</SelectItem>)}</SelectContent></Select>
-        <Select value={pay.account_id} onValueChange={(v) => setPay({ ...pay, account_id: v })}><SelectTrigger className="w-44"><SelectValue placeholder="Kasa / banka" /></SelectTrigger>
-          <SelectContent>{accounts.data?.map((a) => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}</SelectContent></Select>
+        <AccountSearch hideLabel className="w-56" title="Tedarikçi" placeholder="Tedarikçi" value={pay.supplier_id} onChange={(v) => setPay({ ...pay, supplier_id: v })} options={(suppliers.data ?? []).filter(s => s.active).map((s) => ({ key: s.id, label: `${s.name} (${formatTL(s.balance)})` }))} />
+        <AccountSearch hideLabel className="w-48" title="Kasa / banka" placeholder="Kasa / banka" value={pay.account_id} onChange={(v) => setPay({ ...pay, account_id: v })} options={(accounts.data ?? []).map((a) => ({ key: a.id, label: a.name }))} />
         <Input className="w-36" type="number" min="0" step="0.01" placeholder="Tutar ₺" value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} />
         <Input className="w-48 flex-1" placeholder="Açıklama" value={pay.note} onChange={(e) => setPay({ ...pay, note: e.target.value })} />
         <Button type="submit">Öde</Button><Button asChild variant="outline"><Link to="/virman">Virman</Link></Button>
