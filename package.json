@@ -12,7 +12,7 @@
     "format": "prettier --write .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "yedek": "git add . && git commit -m \"otomatik yedek\" && git pull --rebase origin main && git push origin main",
+    "yedek": "git add . && git commit -m \"otomatik yedek\" && git pull --no-rebase -X ours origin main && git push origin main",
     "cek": "git pull origin main"
   },
   "overrides": {
