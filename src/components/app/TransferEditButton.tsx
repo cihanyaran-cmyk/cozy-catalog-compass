@@ -13,7 +13,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 export function usePartyTransfers(kind: "customer" | "supplier", id: string) {
   return useQuery({ queryKey: ["finance-transfers", kind, id], queryFn: async () => {
     const { data, error } = await supabase.from("finance_transfers").select("id,amount,description,cancelled_at,created_at")
-      .is("cancelled_at", null).or(`and(source_kind.eq.${kind},source_id.eq.${id}),and(target_kind.eq.${kind},target_id.eq.${id})`);
+      .or(`and(source_kind.eq.${kind},source_id.eq.${id}),and(target_kind.eq.${kind},target_id.eq.${id})`);
     if (error) throw error;
     return data ?? [];
   } });

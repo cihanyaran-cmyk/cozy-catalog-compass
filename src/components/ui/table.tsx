@@ -2,10 +2,10 @@ import * as React from "react";
 
 import { cn } from "@/lib/utils";
 
-const Table = React.forwardRef<HTMLTableElement, React.HTMLAttributes<HTMLTableElement>>(
-  ({ className, ...props }, ref) => (
-    <div className="relative w-full overflow-auto">
-      <table ref={ref} className={cn("w-full caption-bottom text-sm", className)} {...props} />
+const Table = React.forwardRef<HTMLTableElement, React.HTMLAttributes<HTMLTableElement> & { fit?: boolean }>(
+  ({ className, fit, ...props }, ref) => (
+    <div className={fit ? "relative w-full min-w-0" : "relative w-full overflow-auto"}>
+      <table ref={ref} className={cn("w-full caption-bottom text-sm", fit && "table-fixed", className)} {...props} />
     </div>
   ),
 );

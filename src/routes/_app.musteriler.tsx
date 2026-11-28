@@ -3,9 +3,8 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2, Download } from "lucide-react";
+import { Plus, Download } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import type { Tables } from "@/integrations/supabase/types";
 import { PageHeader } from "@/components/app/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,13 +14,12 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatTL, formatDate } from "@/lib/format";
-import { Switch } from "@/components/ui/switch";
 import { Select as StatusSelect, SelectContent as StatusContent, SelectItem as StatusItem, SelectTrigger as StatusTrigger, SelectValue as StatusValue } from "@/components/ui/select";
 import { useAuth } from "@/lib/auth";
-import { OrderTotal } from "@/components/app/OrderTotal";
-import { readAllRows, totalsByParty } from "@/lib/order-summary";
-
-type Customer = Tables<"customers">;
+import { readAllRows, roundMoney, unshippedValue } from "@/lib/order-summary";
+import { collectedTotals, inDayRange, type MethodTotals } from "@/lib/customer-collections";
+import { MoneyTotals } from "@/components/app/MoneyTotals";
+import { PinnedList } from "@/components/app/PinnedList";
 
 export const Route = createFileRoute("/_app/musteriler")({
   validateSearch: (s: Record<string, unknown>): { q?: string } => (typeof s["q"] === "string" ? { q: s["q"] } : {}),
@@ -39,18 +37,14 @@ const empty = { full_name: "", phone: "", phone2: "", email: "", address: "", ci
 
 function Customers() {
   const { q: initialQ } = Route.useSearch();
-  const { hasRole, roles } = useAuth();
+  const { hasRole } = useAuth();
   const canWrite = hasRole("sales") || hasRole("accounting");
-  const canDelete = roles.includes("admin");
   const qc = useQueryClient();
   const [activity, setActivity] = useState("active");
-  async function toggleActive(id: string, active: boolean) {
-    const { error } = await supabase.from("customers").update({ active }).eq("id", id);
-    if (error) toast.error(error.message); else { toast.success(active ? "Cari aktif yapıldı" : "Cari pasif yapıldı"); qc.invalidateQueries(); }
-  }
   const [q, setQ] = useState(initialQ ?? "");
   const [group, setGroup] = useState("all");
-  const [editing, setEditing] = useState<Customer | null>(null);
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(empty);
   useEffect(() => setQ(initialQ ?? ""), [initialQ]);
@@ -65,47 +59,54 @@ function Customers() {
     },
   });
 
-  const orders = useQuery({ queryKey: ["customer-order-totals"], queryFn: () => readAllRows((from, to) => supabase.from("sales").select("id,customer_id,total,status").is("archived_at", null).in("doc_type", ["order", "sale"]).order("id").range(from, to)) });
-  const customerTotals = totalsByParty(orders.data ?? [], s => s.customer_id);
+  const orders = useQuery({ queryKey: ["customer-open-order-totals"], queryFn: () => readAllRows((start, end) => supabase.from("sale_items").select("quantity, shipped_qty, line_total, sales!inner(customer_id, status, created_at)").is("sales.archived_at", null).in("sales.doc_type", ["order", "sale"]).neq("sales.status", "cancelled").order("id").range(start, end)) });
+  const payments = useQuery({ queryKey: ["customer-payment-totals"], queryFn: () => readAllRows((start, end) => supabase.from("payments").select("customer_id,amount,method,created_at,cancelled_at").is("cancelled_at", null).order("id").range(start, end)) });
+  const transfers = useQuery({ queryKey: ["finance-transfer-totals"], queryFn: () => readAllRows((start, end) => supabase.from("finance_transfers").select("amount,description,created_at,cancelled_at,source_kind,source_id,target_kind,target_id").is("cancelled_at", null).order("id").range(start, end)) });
+  const accounts = useQuery({ queryKey: ["cash-account-kinds"], queryFn: async () => (await supabase.from("cash_accounts").select("id,kind")).data ?? [] });
   const save = useMutation({
     mutationFn: async () => {
       const payload = { ...form, group_id: form.group_id || null };
-      const res = editing
-        ? await supabase.from("customers").update(payload).eq("id", editing.id)
-        : await supabase.from("customers").insert(payload);
+      const res = await supabase.from("customers").insert(payload);
       if (res.error) throw res.error;
     },
     onSuccess: () => { toast.success("Müşteri kaydedildi"); setOpen(false); qc.invalidateQueries({ queryKey: ["customers"] }); },
     onError: (e: Error) => toast.error(e.message),
   });
-  const remove = useMutation({
-    mutationFn: async (id: string) => { const { error } = await supabase.from("customers").delete().eq("id", id); if (error) throw error; },
-    onSuccess: () => { toast.success("Müşteri silindi"); qc.invalidateQueries({ queryKey: ["customers"] }); },
-    onError: (e: Error) => toast.error(e.message),
-  });
-
   const groupName = (id: string | null) => groups.data?.find((g) => g.id === id)?.name ?? "—";
   const term = q.trim().toLocaleLowerCase("tr");
   const rows = (list.data ?? []).filter((c) =>
     (activity === "all" || c.active === (activity === "active")) && (group === "all" || c.group_id === group) &&
     (!term || c.full_name.toLocaleLowerCase("tr").includes(term) || (c.phone ?? "").includes(term)));
 
-  function openNew() { setEditing(null); setForm(empty); setOpen(true); }
-  function openEdit(c: Customer) {
-    setEditing(c);
-    setForm({ full_name: c.full_name, phone: c.phone ?? "", phone2: c.phone2 ?? "", email: c.email ?? "", address: c.address ?? "", city: c.city ?? "", district: c.district ?? "", country: c.country ?? "", tax_no: c.tax_no ?? "", notes: c.notes ?? "", group_id: c.group_id ?? "" });
-    setOpen(true);
+  function openNew() { setForm(empty); setOpen(true); }
+  const visibleIds = new Set(rows.map(c => c.id));
+  const accountKinds = new Map((accounts.data ?? []).map(a => [a.id, a.kind]));
+  const collections = collectedTotals({ payments: (payments.data ?? []).filter(p => inDayRange(p.created_at, from, to)), transfers: (transfers.data ?? []).filter(t => inDayRange(t.created_at, from, to)), party: "customer", ids: visibleIds, accountKinds });
+  const customerTotals = new Map<string, number>();
+  let pendingTotal = 0;
+  for (const line of orders.data ?? []) {
+    const sale = line.sales;
+    if (!sale.customer_id || !visibleIds.has(sale.customer_id) || !inDayRange(sale.created_at, from, to)) continue;
+    const open = unshippedValue(line.quantity, line.shipped_qty, line.line_total);
+    customerTotals.set(sale.customer_id, (customerTotals.get(sale.customer_id) ?? 0) + open);
+    pendingTotal += open;
   }
+  for (const [id, value] of customerTotals) customerTotals.set(id, roundMoney(value));
+  pendingTotal = roundMoney(pendingTotal);
+  const totalsLoading = orders.isPending || payments.isPending || transfers.isPending || accounts.isPending || list.isPending;
+  const totalsError = orders.isError || payments.isError || transfers.isError || accounts.isError || list.isError;
+  const money = (value: number | undefined) => totalsError ? "—" : totalsLoading ? "…" : formatTL(value ?? 0);
+  const customerPay = (id: string): MethodTotals => collections.byCustomer.get(id) ?? { cash: 0, card: 0, transfer: 0, total: 0 };
   function exportCsv() {
-    const head = ["Ad Soyad", "Telefon", "E-posta", "Şehir", "Grup", "Bakiye"];
-    const lines = rows.map((c) => [c.full_name, c.phone, c.email, c.city, groupName(c.group_id), c.balance].map(csvCell).join(";"));
+    const head = ["Ad Soyad", "Telefon", "E-posta", "Şehir", "Grup", "Bekleyen sipariş toplamı", "Alınan ödeme", "Nakit", "Kart", "Havale", "Bakiye"];
+    const lines = rows.map((c) => { const pay = customerPay(c.id); return [c.full_name, c.phone, c.email, c.city, groupName(c.group_id), customerTotals.get(c.id) ?? 0, pay.total, pay.cash, pay.card, pay.transfer, c.balance].map(csvCell).join(";"); });
     const blob = new Blob(["\uFEFF" + [head.join(";"), ...lines].join("\n")], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "musteriler.csv"; a.click();
   }
   const f = (k: keyof typeof empty) => ({ value: form[k], onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm({ ...form, [k]: e.target.value }) });
 
   return (
-    <div>
+    <PinnedList header={<>
       <PageHeader title="Müşteriler" description={`${rows.length} kayıt`} actions={<>
         <Button variant="outline" onClick={exportCsv}><Download />Excel</Button>
         {canWrite && <Button onClick={openNew}><Plus />Yeni Müşteri</Button>}
@@ -113,6 +114,9 @@ function Customers() {
       <div className="mb-4 flex flex-wrap gap-3">
         <StatusSelect value={activity} onValueChange={setActivity}><StatusTrigger className="w-40"><StatusValue /></StatusTrigger><StatusContent><StatusItem value="active">Aktif cariler</StatusItem><StatusItem value="passive">Pasif cariler</StatusItem><StatusItem value="all">Tüm cariler</StatusItem></StatusContent></StatusSelect>
         <Input className="max-w-xs" placeholder="Ad veya telefon ara…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <Input className="w-40" type="date" aria-label="Başlangıç" value={from} onChange={(e) => setFrom(e.target.value)} />
+        <Input className="w-40" type="date" aria-label="Bitiş" value={to} onChange={(e) => setTo(e.target.value)} />
+        {(from || to) && <Button variant="ghost" onClick={() => { setFrom(""); setTo(""); }}>Tarihi temizle</Button>}
         <Select value={group} onValueChange={setGroup}>
           <SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
           <SelectContent>
@@ -121,39 +125,47 @@ function Customers() {
           </SelectContent>
         </Select>
       </div>
-      <OrderTotal rows={(orders.data ?? []).filter(s => rows.some(c => c.id === s.customer_id))} label="Seçili müşterilerin sipariş / satış toplamı" loading={orders.isPending || list.isPending} error={orders.isError || list.isError} />
-      <div className="rounded-lg border bg-card">
-        <Table>
-          <TableHeader><TableRow>
+      <MoneyTotals values={[
+        ["Bekleyen sipariş toplamı", money(pendingTotal)],
+        ["Alınan ödeme", money(collections.all.total)],
+        ["Nakit", money(collections.all.cash)],
+        ["Kart", money(collections.all.card)],
+        ["Havale", money(collections.all.transfer)],
+      ]} />
+      </>}>
+      <div className="min-w-0 rounded-lg border bg-card">
+        <Table fit className="table-auto">
+          <TableHeader className="[&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:whitespace-nowrap [&_th]:bg-card"><TableRow>
             <TableHead>Ad Soyad</TableHead><TableHead>Telefon</TableHead><TableHead className="hidden md:table-cell">Şehir</TableHead>
-            <TableHead className="hidden md:table-cell">Grup</TableHead><TableHead className="text-right">Sipariş / satış</TableHead><TableHead className="text-right">Bakiye</TableHead>
-            <TableHead className="hidden lg:table-cell">Kayıt</TableHead><TableHead />
+            <TableHead className="hidden md:table-cell">Grup</TableHead><TableHead className="text-right">Bekleyen</TableHead><TableHead className="text-right">Ödeme</TableHead>
+            <TableHead className="text-right">Nakit</TableHead><TableHead className="text-right">Kart</TableHead><TableHead className="text-right">Havale</TableHead>
+            <TableHead className="text-right">Bakiye</TableHead>
+            <TableHead className="hidden lg:table-cell">Kayıt</TableHead>
           </TableRow></TableHeader>
           <TableBody>
-            {rows.length === 0 && <TableRow><TableCell colSpan={8} className="py-10 text-center text-muted-foreground">{list.isLoading ? "Yükleniyor…" : "Kayıt bulunamadı."}</TableCell></TableRow>}
-            {rows.map((c) => (
+            {rows.length === 0 && <TableRow><TableCell colSpan={11} className="py-10 text-center text-muted-foreground">{list.isLoading ? "Yükleniyor…" : "Kayıt bulunamadı."}</TableCell></TableRow>}
+            {rows.map((c) => { const pay = customerPay(c.id); return (
               <TableRow key={c.id}>
-                <TableCell className="font-medium"><Link to="/cari/$id" params={{ id: c.id }} className="hover:underline">{c.full_name}</Link></TableCell>
-                <TableCell>{c.phone}</TableCell>
-                <TableCell className="hidden md:table-cell">{c.city}</TableCell>
-                <TableCell className="hidden md:table-cell">{groupName(c.group_id)}</TableCell>
-                <TableCell className="text-right whitespace-nowrap">{orders.isError ? "—" : orders.isPending ? "…" : formatTL(customerTotals.get(c.id) ?? 0)}</TableCell>
-                <TableCell className={`text-right ${Number(c.balance) > 0 ? "text-destructive" : ""}`}>{formatTL(c.balance)}</TableCell>
-                <TableCell className="hidden lg:table-cell text-muted-foreground">{formatDate(c.created_at)}</TableCell>
-                <TableCell className="text-right whitespace-nowrap">
-                  {canWrite && <label className="inline-flex items-center gap-2 mr-2 text-xs"><Switch aria-label={`${c.full_name} aktif`} checked={c.active} onCheckedChange={v => toggleActive(c.id, v)} />{c.active ? "Aktif" : "Pasif"}</label>}
-                  {canWrite && <Button size="icon" variant="ghost" aria-label="Düzenle" onClick={() => openEdit(c)}><Pencil /></Button>}
-                  {canDelete && <Button size="icon" variant="ghost" aria-label="Sil" onClick={() => { if (confirm(`${c.full_name} silinsin mi?`)) remove.mutate(c.id); }}><Trash2 /></Button>}
-                </TableCell>
+                <TableCell className="whitespace-nowrap font-medium"><Link to="/cari/$id" params={{ id: c.id }} className="hover:underline">{c.full_name}</Link></TableCell>
+                <TableCell className="whitespace-nowrap">{c.phone}</TableCell>
+                <TableCell className="hidden whitespace-nowrap md:table-cell">{c.city}</TableCell>
+                <TableCell className="hidden whitespace-nowrap md:table-cell">{groupName(c.group_id)}</TableCell>
+                <TableCell className="whitespace-nowrap text-right tabular-nums">{money(customerTotals.get(c.id) ?? 0)}</TableCell>
+                <TableCell className="whitespace-nowrap text-right tabular-nums">{money(pay.total)}</TableCell>
+                <TableCell className="whitespace-nowrap text-right tabular-nums">{money(pay.cash)}</TableCell>
+                <TableCell className="whitespace-nowrap text-right tabular-nums">{money(pay.card)}</TableCell>
+                <TableCell className="whitespace-nowrap text-right tabular-nums">{money(pay.transfer)}</TableCell>
+                <TableCell className={`whitespace-nowrap text-right tabular-nums ${Number(c.balance) > 0 ? "text-destructive" : ""}`}>{formatTL(c.balance)}</TableCell>
+                <TableCell className="hidden whitespace-nowrap text-muted-foreground lg:table-cell">{formatDate(c.created_at)}</TableCell>
               </TableRow>
-            ))}
+            ); })}
           </TableBody>
         </Table>
       </div>
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
-          <DialogHeader><DialogTitle>{editing ? "Müşteriyi düzenle" : "Yeni müşteri"}</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>Yeni müşteri</DialogTitle></DialogHeader>
           <form id="cf" className="grid gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
             <div className="space-y-2 sm:col-span-2"><Label>Ad Soyad *</Label><Input required {...f("full_name")} /></div>
             <div className="space-y-2"><Label>Telefon</Label><Input {...f("phone")} /></div>
@@ -174,6 +186,6 @@ function Customers() {
           <DialogFooter><Button variant="outline" onClick={() => setOpen(false)}>Vazgeç</Button><Button type="submit" form="cf" disabled={save.isPending}>Kaydet</Button></DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </PinnedList>
   );
 }

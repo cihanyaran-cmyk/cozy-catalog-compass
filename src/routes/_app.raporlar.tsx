@@ -4,6 +4,8 @@ import { useState } from "react";
 import { Download, Printer } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader } from "@/components/app/PageHeader";
+import { MoneyTotals } from "@/components/app/MoneyTotals";
+import { PinnedList } from "@/components/app/PinnedList";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -54,29 +56,29 @@ function Reports() {
   });
   const d = data.data;
   const cards = [["Ciro (KDV dahil)", d?.revenue], ["Brüt kâr", d?.profit], ["Stok değeri (alış)", d?.stockValue], ["Müşteri alacağı", d?.receivable], ["Tedarikçi borcu", d?.payable]] as const;
+  const money = (value: number | undefined) => value === undefined ? "—" : formatTL(value);
   return (
-    <div className="space-y-6">
+    <PinnedList header={<>
       <PageHeader title="Raporlar" description="Seçilen tarih aralığındaki onaylı satışlar" actions={<>
         <Button asChild variant="outline"><Link to="/gelir-gider">Gelir gider</Link></Button>
         <Button variant="outline" onClick={() => d && downloadCsv(`rapor_${from}_${to}.csv`, ["Ürün", "Adet", "Tutar"], d.topProducts.map((p) => [p.name, p.qty, p.total]))}><Download />Excel</Button>
         <Button variant="outline" onClick={() => window.print()}><Printer />PDF / Yazdır</Button></>} />
-      <div className="flex flex-wrap items-center gap-2 print:hidden">
+      <div className="mb-4 flex flex-wrap items-center gap-2 print:hidden">
         <Input type="date" className="w-44" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="Başlangıç" />
         <span className="text-muted-foreground">—</span>
         <Input type="date" className="w-44" value={to} onChange={(e) => setTo(e.target.value)} aria-label="Bitiş" />
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        {cards.map(([l, v]) => <div key={l} className="rounded-lg border bg-card p-4"><div className="text-sm text-muted-foreground">{l}</div><div className="mt-1 font-display text-2xl font-semibold">{v === undefined ? "—" : formatTL(v)}</div></div>)}
-      </div>
+      <MoneyTotals values={cards.map(([label, value]): [string, string] => [label, money(value)])} />
+    </>}>
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="rounded-lg border bg-card"><h2 className="border-b p-4 font-semibold">En çok satan ürünler</h2>
-          <Table><TableHeader><TableRow><TableHead>Ürün</TableHead><TableHead className="text-right">Adet</TableHead><TableHead className="text-right">Tutar</TableHead></TableRow></TableHeader>
+          <Table fit><TableHeader className="[&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:bg-card"><TableRow><TableHead>Ürün</TableHead><TableHead className="text-right">Adet</TableHead><TableHead className="text-right">Tutar</TableHead></TableRow></TableHeader>
             <TableBody>{d?.topProducts.length === 0 && <TableRow><TableCell colSpan={3} className="py-6 text-center text-muted-foreground">Bu aralıkta satış yok.</TableCell></TableRow>}
               {d?.topProducts.map((p) => <TableRow key={p.name}><TableCell>{p.name}</TableCell><TableCell className="text-right">{p.qty}</TableCell><TableCell className="text-right">{formatTL(p.total)}</TableCell></TableRow>)}</TableBody></Table></div>
         <div className="rounded-lg border bg-card"><h2 className="border-b p-4 font-semibold">Personel satış performansı</h2>
-          <Table><TableHeader><TableRow><TableHead>Personel</TableHead><TableHead className="text-right">Satış</TableHead></TableRow></TableHeader>
+          <Table fit><TableHeader className="[&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:bg-card"><TableRow><TableHead>Personel</TableHead><TableHead className="text-right">Satış</TableHead></TableRow></TableHeader>
             <TableBody>{d?.topStaff.map((s) => <TableRow key={s.name}><TableCell>{s.name}</TableCell><TableCell className="text-right">{formatTL(s.total)}</TableCell></TableRow>)}</TableBody></Table></div>
       </div>
-    </div>
+    </PinnedList>
   );
 }

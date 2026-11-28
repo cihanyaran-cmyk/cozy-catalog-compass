@@ -28,15 +28,20 @@ export const Route = createFileRoute("/_app/satislar/yeni")({
     { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
   ] }),
   validateSearch: z.object({ edit: z.string().optional() }),
-  component: NewSale,
+  component: NewSalePage,
 });
 
 type Pay = { method: "cash" | "card" | "transfer"; amount: string };
 
-function NewSale() {
+function NewSalePage() {
+  const { edit } = Route.useSearch();
+  return <SaleEditor editId={edit} />;
+}
+
+export function SaleEditor({ editId, onSaved, onCancel }: { editId?: string; onSaved?: (id: string) => void; onCancel?: () => void }) {
   const nav = useNavigate();
   const { session } = useAuth();
-  const { edit } = Route.useSearch();
+  const edit = editId;
   const saved = useSaleDraft(session?.user.id);
   const [editDraft, setEditDraft] = useState<SaleDraft | null>(null);
   const [locked, setLocked] = useState<Record<string, number>>({});
@@ -108,7 +113,7 @@ function NewSale() {
     setBusy(false);
     if (error) { toast.error(error.message); return; }
     toast.success("Belge güncellendi; stok, tedarik ve cari düzeltildi");
-    nav({ to: "/satislar/$id", params: { id: edit! } });
+    if (onSaved && edit) onSaved(edit); else nav({ to: "/satislar/$id", params: { id: edit! } });
   }
 
   async function save(as: "quote" | "order" | "sale") {
@@ -212,7 +217,7 @@ function NewSale() {
             ))}
             <div className="flex justify-between text-sm"><span>Kalan (cari hesaba)</span><span className="font-medium">{formatTL(Math.max(0, t.total - paidBefore - paid))}</span></div>
           </div>
-          {edit ? <div className="grid gap-2"><Button size="lg" disabled={busy} onClick={saveEdit}>Değişiklikleri kaydet</Button><Button variant="outline" onClick={() => nav({ to: "/satislar/$id", params: { id: edit } })}>Vazgeç</Button></div> : <div className="grid gap-2">
+          {edit ? <div className="grid gap-2"><Button size="lg" disabled={busy} onClick={saveEdit}>Değişiklikleri kaydet</Button><Button variant="outline" onClick={() => onCancel ? onCancel() : nav({ to: "/satislar/$id", params: { id: edit } })}>Vazgeç</Button></div> : <div className="grid gap-2">
             <Button size="lg" disabled={busy} onClick={() => save("sale")}>Satışı tamamla</Button>
             <Button variant="secondary" disabled={busy} onClick={() => save("order")}>Sipariş olarak kaydet</Button>
             <Button variant="outline" disabled={busy} onClick={() => save("quote")}>Teklif olarak kaydet</Button>

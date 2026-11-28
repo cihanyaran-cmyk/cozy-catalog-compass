@@ -3,6 +3,18 @@ export function orderTotal(rows: readonly AmountRow[]) {
   return Math.round(rows.reduce((sum, row) => row.status === "cancelled" ? sum : sum + Number(row.total), 0) * 100) / 100;
 }
 
+/** Satır tutarının henüz sevk edilmemiş payı. Tamamı sevk edildiyse sıfırdır. */
+export function unshippedValue(quantity: number | string, shippedQty: number | string, lineTotal: number | string) {
+  const qty = Number(quantity);
+  if (!(qty > 0)) return 0;
+  const shipped = Math.min(qty, Math.max(0, Number(shippedQty) || 0));
+  return Number(lineTotal) * (qty - shipped) / qty;
+}
+
+export function roundMoney(value: number) {
+  return Math.round(value * 100) / 100;
+}
+
 export const SUPPLIER_FILTERS = [
   { value: "pending", label: "Bekleyen siparişler" },
   { value: "ready", label: "Hazır olanlar" },

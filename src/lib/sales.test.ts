@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { lineTotal, saleTotals } from "./sales";
+import { isDocumentCorrection, ledgerDocumentLabel, lineTotal, saleTotals, statementLines } from "./sales";
 
 describe("satış hesapları", () => {
   it("kalem indirimi uygulanır: 2 × 10.000 ₺, %10 indirim = 18.000 ₺", () => {
@@ -11,5 +11,28 @@ describe("satış hesapları", () => {
   });
   it("toplam eksiye düşmez", () => {
     expect(saleTotals([], 500, 0, 0).total).toBe(0);
+  });
+});
+
+describe("cari belge açıklaması", () => {
+  it("sipariş, teklif ve satış için ayrı ad kullanır", () => {
+    expect(ledgerDocumentLabel("Müşteri belgesi #1052", "order")).toBe("Müşteri siparişi #1052");
+    expect(ledgerDocumentLabel("Müşteri belgesi #1052", "quote")).toBe("Teklif #1052");
+    expect(ledgerDocumentLabel("Müşteri belgesi #1052", "sale")).toBe("Satış #1052");
+  });
+  it("düzeltme ve tahsilat satırlarını olduğu gibi bırakır", () => {
+    expect(ledgerDocumentLabel("Belge düzeltmesi #1052", "sale")).toBe("Belge düzeltmesi #1052");
+    expect(ledgerDocumentLabel("Tahsilat (Havale/EFT)", "order")).toBe("Tahsilat (Havale/EFT)");
+  });
+  it("belge düzeltmesini ekstrede göstermez, tutarı asıl belgeye ekler", () => {
+    expect(isDocumentCorrection("Belge düzeltmesi #1052")).toBe(true);
+    const rows = statementLines([
+      { id: "a", entry_type: "debit", amount: 290000, description: "Müşteri belgesi #1052", sale_id: "s1", payment_id: null },
+      { id: "b", entry_type: "credit", amount: 10000, description: "Belge düzeltmesi #1052", sale_id: "s1", payment_id: null },
+      { id: "c", entry_type: "credit", amount: 50000, description: "Tahsilat", sale_id: "s1", payment_id: "p1" },
+    ]);
+    expect(rows.map(r => r.id)).toEqual(["a", "c"]);
+    expect(rows[0]).toMatchObject({ entry_type: "debit", amount: 280000, run: 280000 });
+    expect(rows[1].run).toBe(230000);
   });
 });

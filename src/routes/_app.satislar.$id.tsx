@@ -27,11 +27,16 @@ export const Route = createFileRoute("/_app/satislar/$id")({
     { property: "og:description", content: "Satış belgesi detayı." },
     { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
   ] }),
-  component: SaleDetail,
+  component: SaleDetailPage,
 });
 
-function SaleDetail() {
+function SaleDetailPage() {
   const { id } = Route.useParams();
+  return <SaleDetail saleId={id} />;
+}
+
+export function SaleDetail({ saleId, embedded, onEdit }: { saleId: string; embedded?: boolean; onEdit?: () => void }) {
+  const id = saleId;
   const qc = useQueryClient();
   const nav = useNavigate();
   const [conversion, setConversion] = useState<DocumentType | null>(null);
@@ -64,7 +69,7 @@ function SaleDetail() {
   return (
     <div className="mx-auto max-w-4xl">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3 print:hidden">
-        <Link to="/satislar" className="text-sm text-muted-foreground hover:text-foreground">← Satışlar</Link>
+        {embedded ? <span /> : <Link to="/satislar" className="text-sm text-muted-foreground hover:text-foreground">← Satışlar</Link>}
         <div className="flex flex-wrap gap-2">
           {documentConversionTargets(s.doc_type, Boolean(s.archived_at), s.status).map(target => (
             <Button key={target} variant={target === "sale" ? "default" : "secondary"} disabled={converting}
@@ -72,8 +77,8 @@ function SaleDetail() {
               {target === "quote" ? "Teklife dönüştür" : target === "order" ? "Siparişe dönüştür" : "Satışa dönüştür"}
             </Button>
           ))}
-          {!s.archived_at && s.confirmed_at && !["delivered","cancelled","completed"].includes(s.status) && <Button variant="outline" onClick={() => nav({ to: "/satislar/yeni", search: { edit: id } })}><Pencil />Düzenle</Button>}
-          <ArchiveButton kind="sale" id={id} archived={Boolean(s.archived_at)} onDone={() => nav({ to: "/satislar" })} />
+          {!s.archived_at && s.confirmed_at && !["delivered","cancelled","completed"].includes(s.status) && <Button variant="outline" onClick={() => onEdit ? onEdit() : nav({ to: "/satislar/yeni", search: { edit: id } })}><Pencil />Düzenle</Button>}
+          <ArchiveButton kind="sale" id={id} archived={Boolean(s.archived_at)} onDone={embedded ? undefined : () => nav({ to: "/satislar" })} />
           <Button variant="outline" onClick={() => window.print()}><Printer />Yazdır</Button>
         </div>
       </div>

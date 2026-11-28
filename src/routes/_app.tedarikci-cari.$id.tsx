@@ -1,6 +1,16 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { PaymentEditButton } from "@/components/app/PaymentEditButton";
+import { AccountSearch } from "@/components/app/AccountSearch";
+import { TransferEditButton, usePartyTransfers } from "@/components/app/TransferEditButton";
+import { SaleDetail } from "@/routes/_app.satislar.$id";
+import { SaleEditor } from "@/routes/_app.satislar.yeni";
 import { useState } from "react";
+import { Pencil, PackageCheck, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -12,6 +22,7 @@ import { OrderTotal } from "@/components/app/OrderTotal";
 import { purchaseMatches, readAllRows } from "@/lib/order-summary";
 import { useQuery } from "@tanstack/react-query";
 import { PageHeader } from "@/components/app/PageHeader";
+import { MoneyTotals } from "@/components/app/MoneyTotals";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { supabase } from "@/integrations/supabase/client";
@@ -33,8 +44,56 @@ function SupplierLedger() {
   const { id } = Route.useParams();
   const [filter, setFilter] = useState("pending");
   const qc = useQueryClient(); const { hasRole } = useAuth();
+  const nav = useNavigate();
+  const canEdit = hasRole("accounting") || hasRole("warehouse");
+  const canPay = hasRole("accounting");
   const [busy, setBusy] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [form, setForm] = useState({ name: "", contact_name: "", phone: "", email: "", address: "", tax_no: "", notes: "" });
+  const [pay, setPay] = useState({ account_id: "", amount: "", note: "" });
+  const [payDate, setPayDate] = useState(new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Istanbul" }));
+  const [openSale, setOpenSale] = useState<string | null>(null);
+  const [editingSale, setEditingSale] = useState(false);
+  const accounts = useQuery({ queryKey: ["cash_accounts"], queryFn: async () => (await supabase.from("cash_accounts").select("id,name").eq("active", true).order("name")).data ?? [], enabled: canPay });
   async function changeApproval(production: string, required: boolean) { setBusy(true); const { error } = await supabase.rpc("set_supplier_order_approval", { _production: production, _required: required }); if (error) toast.error(error.message); else await qc.invalidateQueries(); setBusy(false); }
+  function openSupplier() {
+    const s = info.data; if (!s) return;
+    setForm({ name: s.name, contact_name: s.contact_name ?? "", phone: s.phone ?? "", email: s.email ?? "", address: s.address ?? "", tax_no: s.tax_no ?? "", notes: s.notes ?? "" });
+    setEditOpen(true);
+  }
+  async function toggleActive(active: boolean) {
+    const { error } = await supabase.from("suppliers").update({ active }).eq("id", id);
+    if (error) toast.error(error.message); else { toast.success(active ? "Cari aktif yapıldı" : "Cari pasif yapıldı"); await qc.invalidateQueries(); }
+  }
+  async function removeSupplier() {
+    const name = info.data?.name ?? "Tedarikçi";
+    if (!confirm(`${name} silinsin mi?`)) return;
+    const { error } = await supabase.from("suppliers").delete().eq("id", id);
+    if (error) toast.error(error.message); else { toast.success("Tedarikçi silindi"); await nav({ to: "/tedarikciler" }); }
+  }
+  async function saveSupplier(e: React.FormEvent) {
+    e.preventDefault();
+    const { error } = await supabase.from("suppliers").update(form).eq("id", id);
+    if (error) { toast.error(error.message); return; }
+    toast.success("Tedarikçi kartı güncellendi"); setEditOpen(false); await qc.invalidateQueries();
+  }
+  async function paySupplier(e: React.FormEvent) {
+    e.preventDefault();
+    const amount = Number(pay.amount);
+    if (!pay.account_id || !(amount > 0)) { toast.error("Hesap ve tutar seçin."); return; }
+    const today = new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Istanbul" });
+    const { data: ins, error } = await supabase.from("supplier_payments").insert({ supplier_id: id, account_id: pay.account_id, amount, note: pay.note || null }).select("id").single();
+    if (!error && ins && payDate !== today) { const d = await supabase.rpc("set_payment_entry_date", { _kind: "supplier_payment", _id: ins.id, _date: payDate }); if (d.error) toast.error("Ödeme kaydedildi ama tarih değiştirilemedi: " + d.error.message); }
+    if (error) { toast.error(error.message); return; }
+    toast.success("Tedarikçi ödemesi kaydedildi"); setPay({ account_id: pay.account_id, amount: "", note: "" }); await qc.invalidateQueries();
+  }
+  async function receive(purchaseId: string) {
+    const inv = window.prompt("Alış fatura numarası (boş bırakılabilir):", "");
+    if (inv === null) return;
+    const { error } = await supabase.rpc("receive_purchase", { _id: purchaseId, _invoice: inv });
+    if (error) { toast.error(error.message); return; }
+    toast.success("Mal kabul yapıldı; stok ve tedarikçi borcu güncellendi"); await qc.invalidateQueries();
+  }
   const info = useQuery({ queryKey: ["supplier", id], queryFn: async () => {
     const { data, error } = await supabase.from("suppliers").select("*").eq("id", id).single(); if (error) throw error; return data;
   } });
@@ -44,15 +103,49 @@ function SupplierLedger() {
   const payments = useQuery({ queryKey: ["supplier-payments", id], queryFn: async () => {
     const { data, error } = await supabase.from("supplier_payments").select("*").is("cancelled_at", null).eq("supplier_id", id).order("created_at", { ascending: false }); if (error) throw error; return data ?? [];
   } });
+  const transfers = usePartyTransfers("supplier", id);
+  const virman = (transfers.data ?? []).filter(t => !t.cancelled_at);
   const visible = (purchases.data ?? []).filter(p => purchaseMatches(p, filter));
   const pending = (purchases.data ?? []).filter(p => purchaseMatches(p, "pending") && purchaseMatches(p, "approved"));
-  return <div className="space-y-6"><Link to="/tedarikciler" className="text-sm text-primary">← Tedarikçiler</Link><PageHeader title={info.data?.name ?? "Tedarikçi cari"} />
-    {info.isError || purchases.isError || payments.isError ? <p role="alert" className="text-destructive">Cari bilgileri yüklenemedi.</p> : null}
-    <div className="grid gap-4 border-y py-5 sm:grid-cols-2"><div><p className="text-sm text-muted-foreground">İşlenmiş cari borç</p><p className="font-display text-2xl font-semibold">{formatTL(info.data?.balance ?? 0)}</p></div><div><p className="text-sm text-muted-foreground">Onaylı, henüz teslim alınmamış siparişler</p><p className="font-display text-2xl font-semibold">{formatTL(pending.reduce((sum, p) => sum + Number(p.total), 0))}</p></div></div>
+  const supplierField = (k: keyof typeof form) => ({ value: form[k], onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm({ ...form, [k]: e.target.value }) });
+  return <div className="space-y-6"><Link to="/tedarikciler" className="text-sm text-primary">← Tedarikçiler</Link><PageHeader title={info.data?.name ?? "Tedarikçi cari"} actions={canEdit && info.data && <div className="flex flex-wrap items-center gap-2"><label className="inline-flex items-center gap-2 text-sm"><Switch aria-label={`${info.data.name} aktif`} checked={info.data.active} onCheckedChange={v => toggleActive(v)} />{info.data.active ? "Aktif" : "Pasif"}</label><Button variant="outline" onClick={openSupplier}><Pencil />Kartı düzenle</Button><Button variant="outline" onClick={removeSupplier}><Trash2 />Sil</Button></div>} />
+    {info.isError || purchases.isError || payments.isError || transfers.isError ? <p role="alert" className="text-destructive">Cari bilgileri yüklenemedi.</p> : null}
+    <MoneyTotals values={[["İşlenmiş cari borç", formatTL(info.data?.balance ?? 0)], ["Onaylı, henüz teslim alınmamış siparişler", formatTL(pending.reduce((sum, p) => sum + Number(p.total), 0))]]} />
     <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="font-display text-xl font-semibold">Sipariş & mal kabul</h2><SupplierOrderFilter value={filter} onChange={setFilter} archive /></div>
     <OrderTotal rows={visible} label="Seçili tedarikçi siparişleri toplamı" loading={purchases.isPending} error={purchases.isError} />
-    <Table><TableHeader><TableRow><TableHead>No</TableHead><TableHead>Ürün</TableHead><TableHead>Termin</TableHead><TableHead>Durum</TableHead><TableHead className="text-right">Tutar</TableHead></TableRow></TableHeader><TableBody>{visible.map((p) => <TableRow key={p.id}><TableCell>#{p.doc_no}{p.production_orders && <Link to="/satislar/$id" params={{ id: p.production_orders.sale_id }} className="block text-xs text-primary underline">Müşteri siparişi</Link>}</TableCell><TableCell className="min-w-48 max-w-sm"><SupplierOrderItems items={p.purchase_items} productionLines={p.production_orders?.production_lines ?? []} /></TableCell><TableCell>{p.expected_date ? formatDate(p.expected_date) : "—"}</TableCell><TableCell><Badge variant={p.status === "cancelled" ? "destructive" : "secondary"}>{p.production_orders ? (!p.production_orders.accepted_at && p.production_orders.state === "accepted" ? "Onay istenmeden üretimde" : PRODUCTION_LABELS[p.production_orders.state]) : p.status === "received" ? "Teslim alındı" : "Sipariş"}</Badge>{!p.production_orders && <PurchaseApproval purchase={p} />}{p.production_orders && !p.archived_at && (hasRole("accounting") || hasRole("warehouse") || hasRole("sales")) && (p.production_orders.state === "requested" || (p.production_orders.state === "accepted" && !p.production_orders.accepted_at)) && <label className="mt-2 flex items-center gap-2 text-xs"><Switch aria-label={`Onay alınsın ${p.doc_no}`} checked={p.production_orders.state === "requested"} disabled={busy} onCheckedChange={v => { if (p.production_orders) changeApproval(p.production_orders.id,v); }} />Onay {p.production_orders.state === "requested" ? "alınsın" : "alınmasın"}</label>}</TableCell><TableCell className="text-right">{formatTL(p.total)}<ArchiveButton kind="purchase" id={p.id} archived={Boolean(p.archived_at)} /></TableCell></TableRow>)}{!visible.length && <TableRow><TableCell colSpan={5} className="py-6 text-center text-muted-foreground">Sipariş yok.</TableCell></TableRow>}</TableBody></Table>
+    <Table><TableHeader><TableRow><TableHead>No</TableHead><TableHead>Ürün</TableHead><TableHead>Termin</TableHead><TableHead>Durum</TableHead><TableHead className="text-right">Tutar</TableHead></TableRow></TableHeader><TableBody>{visible.map((p) => <TableRow key={p.id}><TableCell>#{p.doc_no}{p.production_orders && <button type="button" className="block text-xs text-primary underline" onClick={() => { setEditingSale(false); setOpenSale(p.production_orders!.sale_id); }}>Müşteri siparişi</button>}</TableCell><TableCell className="min-w-48 max-w-sm"><SupplierOrderItems items={p.purchase_items} productionLines={p.production_orders?.production_lines ?? []} /></TableCell><TableCell>{p.expected_date ? formatDate(p.expected_date) : "—"}</TableCell><TableCell><Badge variant={p.status === "cancelled" ? "destructive" : "secondary"}>{p.production_orders ? (!p.production_orders.accepted_at && p.production_orders.state === "accepted" ? "Onay istenmeden üretimde" : PRODUCTION_LABELS[p.production_orders.state]) : p.status === "received" ? "Teslim alındı" : "Sipariş"}</Badge>{!p.production_orders && <PurchaseApproval purchase={p} />}{p.production_orders && !p.archived_at && (hasRole("accounting") || hasRole("warehouse") || hasRole("sales")) && (p.production_orders.state === "requested" || (p.production_orders.state === "accepted" && !p.production_orders.accepted_at)) && <label className="mt-2 flex items-center gap-2 text-xs"><Switch aria-label={`Onay alınsın ${p.doc_no}`} checked={p.production_orders.state === "requested"} disabled={busy} onCheckedChange={v => { if (p.production_orders) changeApproval(p.production_orders.id,v); }} />Onay {p.production_orders.state === "requested" ? "alınsın" : "alınmasın"}</label>}</TableCell><TableCell className="text-right">{formatTL(p.total)}<div className="mt-1 flex flex-wrap items-center justify-end gap-1">{canEdit && !p.archived_at && (p.status === "draft" || p.status === "ordered") && <Button size="sm" disabled={Boolean(p.production_orders ? p.production_orders.state !== "ready" : p.supplier_approval_required && !p.supplier_approved_at)} onClick={() => receive(p.id)}><PackageCheck />Mal kabul</Button>}<ArchiveButton kind="purchase" id={p.id} archived={Boolean(p.archived_at)} /></div></TableCell></TableRow>)}{!visible.length && <TableRow><TableCell colSpan={5} className="py-6 text-center text-muted-foreground">Sipariş yok.</TableCell></TableRow>}</TableBody></Table>
     <SupplierAdjustments supplierId={id} />
-    <h2 className="font-display text-xl font-semibold">Ödemeler</h2><Table><TableHeader><TableRow><TableHead>Tarih</TableHead><TableHead>Açıklama</TableHead><TableHead className="text-right">Tutar</TableHead></TableRow></TableHeader><TableBody>{payments.data?.map((p) => <TableRow key={p.id}><TableCell>{formatDate(p.created_at)}</TableCell><TableCell>{p.note ?? "Tedarikçi ödemesi"}</TableCell><TableCell className="text-right">{formatTL(p.amount)}<PaymentEditButton kind="supplier" id={p.id} amount={Number(p.amount)} createdAt={p.created_at} /></TableCell></TableRow>)}{!payments.data?.length && <TableRow><TableCell colSpan={3} className="py-6 text-center text-muted-foreground">Ödeme yok.</TableCell></TableRow>}</TableBody></Table>
+    {canPay && <form onSubmit={paySupplier} className="flex flex-wrap items-end gap-2 rounded-lg border bg-card p-4">
+      <h2 className="w-full font-semibold">Tedarikçiye ödeme</h2>
+      <AccountSearch hideLabel className="w-56" title="Kasa / banka" placeholder="Kasa / banka" value={pay.account_id} onChange={(v) => setPay({ ...pay, account_id: v })} options={(accounts.data ?? []).map((a) => ({ key: a.id, label: a.name }))} />
+      <Input className="w-40" type="date" aria-label="Tarih" value={payDate} onChange={(e) => setPayDate(e.target.value)} />
+      <Input className="w-36" type="number" min="0" step="0.01" placeholder="Tutar ₺" value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} />
+      <Input className="w-48 flex-1" placeholder="Açıklama" value={pay.note} onChange={(e) => setPay({ ...pay, note: e.target.value })} />
+      <Button type="submit">Öde</Button>
+    </form>}
+    <h2 className="font-display text-xl font-semibold">Ödemeler</h2><Table><TableHeader><TableRow><TableHead>Tarih</TableHead><TableHead>Açıklama</TableHead><TableHead className="text-right">Tutar</TableHead></TableRow></TableHeader><TableBody>{payments.data?.map((p) => <TableRow key={p.id}><TableCell>{formatDate(p.created_at)}</TableCell><TableCell>{p.note ?? "Tedarikçi ödemesi"}</TableCell><TableCell className="text-right">{formatTL(p.amount)}<PaymentEditButton kind="supplier" id={p.id} amount={Number(p.amount)} createdAt={p.created_at} /></TableCell></TableRow>)}{virman.map((t) => <TableRow key={t.id}><TableCell>{t.created_at ? formatDate(t.created_at) : "—"}</TableCell><TableCell>Virman — {t.description}<TransferEditButton transfer={t} /></TableCell><TableCell className="text-right">{formatTL(t.amount)}</TableCell></TableRow>)}{!payments.data?.length && !virman.length && <TableRow><TableCell colSpan={3} className="py-6 text-center text-muted-foreground">Ödeme yok.</TableCell></TableRow>}</TableBody></Table>
+    <Dialog open={editOpen} onOpenChange={setEditOpen}>
+      <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
+        <DialogHeader><DialogTitle>Tedarikçi kartını düzenle</DialogTitle></DialogHeader>
+        <form id="cari-supplier" className="grid gap-4 sm:grid-cols-2" onSubmit={saveSupplier}>
+          <div className="space-y-2 sm:col-span-2"><Label>Firma adı *</Label><Input required {...supplierField("name")} /></div>
+          <div className="space-y-2"><Label>Yetkili</Label><Input {...supplierField("contact_name")} /></div>
+          <div className="space-y-2"><Label>Telefon</Label><Input {...supplierField("phone")} /></div>
+          <div className="space-y-2"><Label>E-posta</Label><Input type="email" {...supplierField("email")} /></div>
+          <div className="space-y-2"><Label>Vergi No</Label><Input {...supplierField("tax_no")} /></div>
+          <div className="space-y-2 sm:col-span-2"><Label>Adres</Label><Textarea rows={2} {...supplierField("address")} /></div>
+          <div className="space-y-2 sm:col-span-2"><Label>Notlar</Label><Textarea rows={2} {...supplierField("notes")} /></div>
+        </form>
+        <DialogFooter><Button variant="outline" onClick={() => setEditOpen(false)}>Vazgeç</Button><Button type="submit" form="cari-supplier">Kaydet</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
+    <Dialog open={openSale !== null} onOpenChange={(v) => { if (!v) { setOpenSale(null); setEditingSale(false); } }}>
+      <DialogContent className="max-h-[92vh] w-[calc(100%-1rem)] max-w-6xl overflow-y-auto">
+        <DialogHeader><DialogTitle>{editingSale ? "Belgeyi düzenle" : "Müşteri siparişi"}</DialogTitle></DialogHeader>
+        {openSale && (editingSale
+          ? <SaleEditor editId={openSale} onSaved={() => { setEditingSale(false); qc.invalidateQueries(); }} onCancel={() => setEditingSale(false)} />
+          : <SaleDetail saleId={openSale} embedded onEdit={() => setEditingSale(true)} />)}
+      </DialogContent>
+    </Dialog>
   </div>;
 }

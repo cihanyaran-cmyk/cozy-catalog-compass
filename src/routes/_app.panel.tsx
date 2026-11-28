@@ -1,9 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Users, Wallet, ClipboardList, AlertTriangle } from "lucide-react";
 import { isLate, isOpenOrder, todayIstanbul } from "@/lib/orders";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader } from "@/components/app/PageHeader";
+import { MoneyTotals } from "@/components/app/MoneyTotals";
 import { formatTL, formatDateTime } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
 import { RevenueChart } from "@/components/app/RevenueChart";
@@ -40,23 +40,15 @@ function Panel() {
     queryFn: async () => (await supabase.from("customers").select("id,full_name,phone,created_at").order("created_at", { ascending: false }).limit(5)).data ?? [],
   });
   const s = stats.data;
-  const cards = [
-    { label: "Toplam Müşteri", value: s?.customers ?? "—", icon: Users },
-    { label: "Tahsil Edilecek Alacak", value: s ? formatTL(s.receivable) : "—", icon: Wallet },
-    { label: "Bekleyen Sipariş", value: s?.pending ?? "—", icon: ClipboardList },
-    { label: "Geciken Teslimat", value: s?.late ?? "—", icon: AlertTriangle },
-  ];
   return (
     <div>
       <PageHeader title="Ana Panel" description="Mağazanızın güncel durumu. Ayrıntılı kâr ve personel raporları için Raporlar sayfasına bakın." />
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {cards.map((c) => (
-          <div key={c.label} className="rounded-lg border bg-card p-5">
-            <div className="flex items-center justify-between text-sm text-muted-foreground">{c.label}<c.icon className="h-4 w-4 text-primary" /></div>
-            <div className="mt-3 font-display text-3xl font-semibold">{c.value}</div>
-          </div>
-        ))}
-      </div>
+      <MoneyTotals values={[
+        ["Toplam Müşteri", s ? String(s.customers) : "—"],
+        ["Tahsil Edilecek Alacak", s ? formatTL(s.receivable) : "—"],
+        ["Bekleyen Sipariş", s ? String(s.pending) : "—"],
+        ["Geciken Teslimat", s ? String(s.late) : "—"],
+      ]} />
       <RevenueChart />
       <div className="mt-8 rounded-lg border bg-card">
         <div className="flex items-center justify-between border-b p-4">

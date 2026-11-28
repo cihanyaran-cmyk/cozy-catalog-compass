@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { orderTotal, purchaseMatches, readAllRows, totalsByParty } from "./order-summary";
+import { orderTotal, purchaseMatches, readAllRows, roundMoney, totalsByParty, unshippedValue } from "./order-summary";
 
 const purchase = (state: string, total: number) => ({ total, status: "ordered", archived_at: null, supplier_approval_required: true, supplier_approved_at: null, production_orders: { state } });
 const rows = [purchase("requested", 100), purchase("accepted", 200), purchase("ready", 300), { ...purchase("received", 400), status: "received" }, purchase("rejected", 500)];
@@ -15,4 +15,10 @@ describe("sipariş toplamları ve filtreleri", () => {
   it("iptal edilen tutarları toplamdan çıkarır ve kuruşları korur", () => { expect(orderTotal([{ total: 10.1, status: "ordered" }, { total: 20.2, status: "ordered" }, { total: 500, status: "cancelled" }])).toBe(30.3); });
   it("müşteri ve tedarikçi toplamları birbirine karışmaz", () => { const totals = totalsByParty([{ total: 100, status: "ordered", party: "a" }, { total: 200, status: "ordered", party: "b" }, { total: 50, status: "ordered", party: "a" }], p => p.party); expect(totals.get("a")).toBe(150); expect(totals.get("b")).toBe(200); });
   it("ilk sayfanın dışındaki siparişleri de toplam için yükler", async () => { const source = Array.from({ length: 501 }, (_, i) => ({ total: i === 500 ? 200 : 1, status: "ordered" })); const all = await readAllRows(async (from, to) => ({ data: source.slice(from, to + 1), error: null })); expect(orderTotal(all)).toBe(700); });
+  it("sevk edilen adedi bekleyen tutardan çıkarır", () => {
+    expect(unshippedValue(4, 0, 1000)).toBe(1000);
+    expect(unshippedValue(4, 1, 1000)).toBe(750);
+    expect(unshippedValue(4, 4, 1000)).toBe(0);
+    expect(roundMoney(unshippedValue(3, 1, 100))).toBe(66.67);
+  });
 });
