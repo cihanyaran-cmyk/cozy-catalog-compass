@@ -20,11 +20,11 @@ export function OrderTracking({ sale, items }: { sale: Sale; items: Item[] }) {
   const staff = useQuery({ queryKey: ["staff"], queryFn: async () => (await supabase.from("profiles").select("*").order("full_name")).data ?? [] });
   const hist = useQuery({ queryKey: ["status-hist", sale.id], queryFn: async () => (await supabase.from("order_status_history").select("*").eq("sale_id", sale.id).order("created_at")).data ?? [] });
   const dels = useQuery({ queryKey: ["deliveries", sale.id], queryFn: async () => (await supabase.from("deliveries").select("*").eq("sale_id", sale.id).order("created_at")).data ?? [] });
-  const supply = useQuery({ queryKey: ["supply-state", sale.id], queryFn: async () => (await supabase.from("production_lines").select("sale_item_id,production_id,production_orders(state)").in("sale_item_id", items.map((i) => i.id))).data ?? [], enabled: items.length > 0 });
+  const supply = useQuery({ queryKey: ["supply-state", sale.id, items.map(i=>i.id).join(",")], queryFn: async () => (await supabase.from("production_lines").select("sale_item_id,production_id,production_orders(state)").in("sale_item_id", items.map((i) => i.id))).data ?? [], enabled: items.length > 0 });
   const [shipQty, setShipQty] = useState<Record<string, string>>({});
   const supplyOf = (id: string) => supply.data?.find((l) => l.sale_item_id === id);
   const hasSupply = Boolean(supply.data?.length);
-  const readyToShip = (id: string) => { const l = supplyOf(id); return !l || ["ready", "received"].includes(l.production_orders?.state ?? ""); };
+  const readyToShip = (id: string) => { const l = supplyOf(id); return !l || !l.production_orders || ["ready", "received", "delivered"].includes(l.production_orders.state ?? ""); };
   const refresh = () => qc.invalidateQueries();
   const closed = sale.status === "cancelled" || sale.status === "delivered";
   const late = isLate(sale, todayIstanbul());

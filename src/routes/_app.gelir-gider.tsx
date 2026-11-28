@@ -27,7 +27,7 @@ function CashFlow() {
   const next = new Date(`${to}T00:00:00Z`); next.setUTCDate(next.getUTCDate()+1); const end = `${next.toISOString().slice(0,10)}T00:00:00+03:00`;
   const result: (Tables<"cash_movements"> & { cash_accounts: { name: string } | null })[] = [];
   for (let offset = 0; ; offset += 1000) {
-   const { data, error } = await supabase.from("cash_movements").select("*,cash_accounts(name)").is("cancelled_at", null).gte("created_at", `${from}T00:00:00+03:00`).lt("created_at", end).order("created_at", { ascending: false }).order("id").range(offset,offset+999);
+   const { data, error } = await supabase.from("cash_movements").select("*,cash_accounts(name,kind)").is("cancelled_at", null).gte("created_at", `${from}T00:00:00+03:00`).lt("created_at", end).order("created_at", { ascending: false }).order("id").range(offset,offset+999);
    if (error) throw error; result.push(...(data ?? [])); if (!data || data.length < 1000) break;
   }
   return result.filter(r => r.ref_type !== "virman_internal");
@@ -35,7 +35,7 @@ function CashFlow() {
  const rows = (report.data ?? []).filter(r => direction === "all" || r.direction === direction); const summary = cashFlowSummary(report.data ?? []);
  const amount = (value: number) => report.isPending || !valid || report.isError ? "—" : formatTL(value);
  return <PinnedList header={<>
-  <PageHeader title="Gelir Gider Raporu" description="Kasa ve banka nakit akışı" actions={<><Button variant="outline" disabled={!report.data || !valid} onClick={() => downloadCsv(`gelir_gider_${from}_${to}.csv`,["Tarih","Hesap","Tür","Kategori","Açıklama","Tutar"],rows.map(r => [formatDateTime(r.created_at),r.cash_accounts?.name,r.direction === "in" ? "Gelir" : "Gider",r.category,r.description,Number(r.amount)]))}><Download />Excel</Button><Button variant="outline" onClick={() => window.print()}><Printer />Yazdır</Button></>} />
+  <PageHeader title="Gelir Gider Raporu" description="Kasa ve banka nakit akışı" actions={<><Button variant="outline" disabled={!report.data || !valid} onClick={() => downloadCsv(`gelir_gider_${from}_${to}.csv`,["Tarih","Hesap","Tür","Kategori","Açıklama","Tutar"],rows.map(r => [formatDateTime(r.created_at),r.cash_accounts?.name,(r.cash_accounts?.kind==="bank"?(r.direction==="in"?"Gelen Havale":"Giden Havale"):(r.direction==="in"?"Gelir":"Gider")),r.category,r.description,Number(r.amount)]))}><Download />Excel</Button><Button variant="outline" onClick={() => window.print()}><Printer />Yazdır</Button></>} />
   <div className="mb-4 flex flex-wrap gap-3 print:hidden"><Input type="date" aria-label="Başlangıç tarihi" className="w-44" value={from} onChange={e => setFrom(e.target.value)} /><Input type="date" aria-label="Bitiş tarihi" className="w-44" value={to} onChange={e => setTo(e.target.value)} /><Select value={direction} onValueChange={setDirection}><SelectTrigger className="w-40" aria-label="Hareket türü"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Tüm hareketler</SelectItem><SelectItem value="in">Gelirler</SelectItem><SelectItem value="out">Giderler</SelectItem></SelectContent></Select></div>
   {!valid && <p role="alert" className="mb-4 text-destructive">Geçerli başlangıç ve bitiş tarihleri seçin.</p>}{report.isError && <p role="alert" className="mb-4 text-destructive">Rapor yüklenemedi.</p>}
   <MoneyTotals values={[["Toplam gelir", amount(summary.income)], ["Toplam gider", amount(summary.expense)], ["Net nakit akışı", amount(summary.net)]]} />

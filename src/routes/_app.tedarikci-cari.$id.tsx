@@ -50,7 +50,7 @@ function SupplierLedger() {
   const [busy, setBusy] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [form, setForm] = useState({ name: "", contact_name: "", phone: "", email: "", address: "", tax_no: "", notes: "" });
-  const [pay, setPay] = useState({ account_id: "", amount: "", note: "" });
+  const [payFlow,setPayFlow]=useState<"pay"|"collect">("pay");const [pay, setPay] = useState({ account_id: "", amount: "", note: "" });
   const [payDate, setPayDate] = useState(new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Istanbul" }));
   const [openSale, setOpenSale] = useState<string | null>(null);
   const [editingSale, setEditingSale] = useState(false);
@@ -82,7 +82,7 @@ function SupplierLedger() {
     const amount = Number(pay.amount);
     if (!pay.account_id || !(amount > 0)) { toast.error("Hesap ve tutar seçin."); return; }
     const today = new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Istanbul" });
-    const { data: ins, error } = await supabase.from("supplier_payments").insert({ supplier_id: id, account_id: pay.account_id, amount, note: pay.note || null }).select("id").single();
+    if(payFlow==="collect"){const r=await supabase.rpc("post_finance_transfer",{_source_kind:"supplier",_source_id:id,_target_kind:"cash",_target_id:pay.account_id,_amount:amount,_description:pay.note.trim()||"Tedarikçiden tahsilat"});if(r.error){toast.error(r.error.message);return;}toast.success("Tedarikçiden tahsilat kaydedildi");setPay({account_id:pay.account_id,amount:"",note:""});await qc.invalidateQueries();return;}const { data: ins, error } = await supabase.from("supplier_payments").insert({ supplier_id: id, account_id: pay.account_id, amount, note: pay.note || null }).select("id").single();
     if (!error && ins && payDate !== today) { const d = await supabase.rpc("set_payment_entry_date", { _kind: "supplier_payment", _id: ins.id, _date: payDate }); if (d.error) toast.error("Ödeme kaydedildi ama tarih değiştirilemedi: " + d.error.message); }
     if (error) { toast.error(error.message); return; }
     toast.success("Tedarikçi ödemesi kaydedildi"); setPay({ account_id: pay.account_id, amount: "", note: "" }); await qc.invalidateQueries();
@@ -117,11 +117,11 @@ function SupplierLedger() {
     <SupplierAdjustments supplierId={id} />
     {canPay && <form onSubmit={paySupplier} className="flex flex-wrap items-end gap-2 rounded-lg border bg-card p-4">
       <h2 className="w-full font-semibold">Tedarikçiye ödeme</h2>
-      <AccountSearch hideLabel className="w-56" title="Kasa / banka" placeholder="Kasa / banka" value={pay.account_id} onChange={(v) => setPay({ ...pay, account_id: v })} options={(accounts.data ?? []).map((a) => ({ key: a.id, label: a.name }))} />
+      <select aria-label="İşlem türü" value={payFlow} onChange={(e)=>setPayFlow(e.target.value as "pay"|"collect")} className="h-9 rounded-md border bg-background px-2 text-sm"><option value="pay">Ödeme yap</option><option value="collect">Tahsilat al</option></select><AccountSearch hideLabel className="w-56" title="Kasa / banka" placeholder="Kasa / banka" value={pay.account_id} onChange={(v) => setPay({ ...pay, account_id: v })} options={(accounts.data ?? []).map((a) => ({ key: a.id, label: a.name }))} />
       <Input className="w-40" type="date" aria-label="Tarih" value={payDate} onChange={(e) => setPayDate(e.target.value)} />
       <Input className="w-36" type="number" min="0" step="0.01" placeholder="Tutar ₺" value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} />
       <Input className="w-48 flex-1" placeholder="Açıklama" value={pay.note} onChange={(e) => setPay({ ...pay, note: e.target.value })} />
-      <Button type="submit">Öde</Button>
+      <Button type="submit">{payFlow==="pay"?"Öde":"Tahsilat al"}</Button>
     </form>}
     <h2 className="font-display text-xl font-semibold">Ödemeler</h2><Table><TableHeader><TableRow><TableHead>Tarih</TableHead><TableHead>Açıklama</TableHead><TableHead className="text-right">Tutar</TableHead></TableRow></TableHeader><TableBody>{payments.data?.map((p) => <TableRow key={p.id}><TableCell>{formatDate(p.created_at)}</TableCell><TableCell>{p.note ?? "Tedarikçi ödemesi"}</TableCell><TableCell className="text-right">{formatTL(p.amount)}<PaymentEditButton kind="supplier" id={p.id} amount={Number(p.amount)} createdAt={p.created_at} /></TableCell></TableRow>)}{virman.map((t) => <TableRow key={t.id}><TableCell>{t.created_at ? formatDate(t.created_at) : "—"}</TableCell><TableCell>Virman — {t.description}<TransferEditButton transfer={t} /></TableCell><TableCell className="text-right">{formatTL(t.amount)}</TableCell></TableRow>)}{!payments.data?.length && !virman.length && <TableRow><TableCell colSpan={3} className="py-6 text-center text-muted-foreground">Ödeme yok.</TableCell></TableRow>}</TableBody></Table>
     <Dialog open={editOpen} onOpenChange={setEditOpen}>

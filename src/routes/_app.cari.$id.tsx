@@ -87,7 +87,7 @@ function Statement() {
   const payMap = new Map(pays.data?.filter(p => !p.cancelled_at).map((p) => [p.id, p]));
   const shown = new Set<string>();
   const rows = statementLines((led.data ?? []).filter(l => !isRemovedLedgerEntry(l.description, Boolean(l.payment_id && pays.data?.some(p => p.id === l.payment_id && p.cancelled_at)), transfers.data ?? [])));
-  const cu = c.data;
+  const cu = c.data; const liveBalance = rows.length ? rows[rows.length - 1].run : Number(cu?.balance ?? 0);
   if (!cu) return <p className="text-muted-foreground">Yükleniyor…</p>;
   return (
     <div className="mx-auto max-w-4xl space-y-6">
@@ -103,10 +103,10 @@ function Statement() {
           <p className="text-sm text-muted-foreground">{[cu.phone, cu.phone2, cu.email, [cu.district, cu.city, cu.country].filter(Boolean).join(" / ")].filter(Boolean).join(" · ")}</p>
           {cu.notes && <p className="mt-1 text-sm">{cu.notes}</p>}</div>
         <div className="text-right"><div className="text-sm text-muted-foreground">Bakiye</div>
-          <div className={`font-display text-3xl font-semibold ${Number(cu.balance) > 0 ? "text-destructive" : "text-success"}`}>{formatTL(cu.balance)}</div>
-          <div className="text-xs text-muted-foreground">{Number(cu.balance) > 0 ? "Müşteri borçlu" : Number(cu.balance) < 0 ? "Müşteri alacaklı" : "Hesap kapalı"}</div></div>
+          <div className={`font-display text-3xl font-semibold ${liveBalance > 0 ? "text-destructive" : "text-success"}`}>{formatTL(liveBalance)}</div>
+          <div className="text-xs text-muted-foreground">{liveBalance > 0 ? "Müşteri borçlu" : liveBalance < 0 ? "Müşteri alacaklı" : "Hesap kapalı"}</div></div>
       </div>
-      <div className="rounded-lg border bg-card p-4"><PaymentForm customerId={id} suggested={Math.max(0, Number(cu.balance))} /></div>
+      <div className="rounded-lg border bg-card p-4"><PaymentForm customerId={id} suggested={Math.max(0, liveBalance)} /></div>
       <div className="rounded-lg border bg-card"><Table>
         <TableHeader><TableRow><TableHead>Tarih</TableHead><TableHead>Açıklama</TableHead><TableHead className="text-right">Borç</TableHead><TableHead className="text-right">Alacak</TableHead><TableHead className="text-right">Bakiye</TableHead></TableRow></TableHeader>
         <TableBody>
@@ -153,7 +153,7 @@ function Statement() {
       </Dialog>
       <Dialog open={openSale !== null} onOpenChange={(v) => { if (!v) { setOpenSale(null); setEditingSale(false); } }}>
         <DialogContent className="max-h-[92vh] w-[calc(100%-1rem)] max-w-6xl overflow-y-auto">
-          <DialogHeader><DialogTitle>{editingSale ? "Belgeyi düzenle" : "Belge işlemleri"}</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>{editingSale ? "Belgeyi düzenle" : "Ayrıntılı ekstre"}</DialogTitle></DialogHeader>
           {openSale && (editingSale
             ? <SaleEditor editId={openSale} onSaved={() => { setEditingSale(false); qc.invalidateQueries(); }} onCancel={() => setEditingSale(false)} />
             : <SaleDetail saleId={openSale} embedded onEdit={() => setEditingSale(true)} />)}

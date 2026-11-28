@@ -68,7 +68,7 @@ function Suppliers() {
   const visibleIds = new Set(rows.map(s => s.id));
   const accountKinds = new Map((accounts.data ?? []).map(a => [a.id, a.kind]));
   const datedOrders = filteredOrders.filter(p => p.supplier_id && visibleIds.has(p.supplier_id) && inDayRange(p.created_at, from, to));
-  const supplierOrderTotals = totalsByParty(datedOrders, p => p.supplier_id);
+  const supplierOrderTotals = totalsByParty(datedOrders, p => p.supplier_id);const allOrderTotals = totalsByParty(filteredOrders.filter(p => p.supplier_id && visibleIds.has(p.supplier_id)), p => p.supplier_id);
   const collections = collectedTotals({
     payments: (payments.data ?? []).filter(p => inDayRange(p.created_at, from, to)).map(p => ({ customer_id: p.supplier_id, amount: p.amount, method: channelOf(p.note ?? "", accountKinds.get(p.account_id)), created_at: p.created_at, cancelled_at: p.cancelled_at })),
     transfers: (transfers.data ?? []).filter(t => inDayRange(t.created_at, from, to)),
@@ -105,14 +105,14 @@ function Suppliers() {
         <TableHeader className="[&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:whitespace-nowrap [&_th]:bg-card"><TableRow><TableHead>Firma</TableHead><TableHead>Yetkili</TableHead><TableHead>Telefon</TableHead><TableHead className="text-right">Sipariş</TableHead><TableHead className="text-right">Ödeme</TableHead><TableHead className="text-right">Nakit</TableHead><TableHead className="text-right">Kart</TableHead><TableHead className="text-right">Havale</TableHead><TableHead className="text-right">Borcumuz</TableHead></TableRow></TableHeader>
         <TableBody>
           {rows.length === 0 && <TableRow><TableCell colSpan={9} className="py-10 text-center text-muted-foreground">{orders.isPending || list.isPending ? "Yükleniyor…" : "Seçiminizle eşleşen tedarikçi bulunamadı."}</TableCell></TableRow>}
-          {rows.map((s) => { const pay = supplierPay(s.id); return (
+          {rows.map((s) => { const pay = supplierPay(s.id); const netDebt = (from || to) ? ((supplierOrderTotals.get(s.id) ?? 0) - pay.total) : ((allOrderTotals.get(s.id) ?? 0) - pay.total); return (
             <TableRow key={s.id}><TableCell className="whitespace-nowrap font-medium"><Link to="/tedarikci-cari/$id" params={{ id: s.id }} className="text-primary hover:underline">{s.name}</Link></TableCell><TableCell className="whitespace-nowrap">{s.contact_name}</TableCell><TableCell className="whitespace-nowrap">{s.phone}</TableCell>
               <TableCell className="whitespace-nowrap text-right tabular-nums">{money(supplierOrderTotals.get(s.id) ?? 0)}</TableCell>
               <TableCell className="whitespace-nowrap text-right tabular-nums">{money(pay.total)}</TableCell>
               <TableCell className="whitespace-nowrap text-right tabular-nums">{money(pay.cash)}</TableCell>
               <TableCell className="whitespace-nowrap text-right tabular-nums">{money(pay.card)}</TableCell>
               <TableCell className="whitespace-nowrap text-right tabular-nums">{money(pay.transfer)}</TableCell>
-              <TableCell className="whitespace-nowrap text-right tabular-nums">{formatTL(s.balance)}</TableCell></TableRow>); })}
+              <TableCell className="whitespace-nowrap text-right tabular-nums">{money(netDebt)}</TableCell></TableRow>); })}
         </TableBody></Table></div>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
