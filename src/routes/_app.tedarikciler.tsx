@@ -47,7 +47,7 @@ function Suppliers() {
   const list = useQuery({ queryKey: ["suppliers"], queryFn: async () => (await supabase.from("suppliers").select("*").order("name")).data ?? [] });
   const orders = useQuery({ queryKey: ["supplier-order-totals"], queryFn: () => readAllRows((start, end) => supabase.from("purchase_orders").select("id,supplier_id,total,status,created_at,archived_at,supplier_approval_required,supplier_approved_at,production_orders(state)").is("archived_at", null).order("id").range(start, end)) });
   const payments = useQuery({ queryKey: ["supplier-payment-totals"], queryFn: () => readAllRows((start, end) => supabase.from("supplier_payments").select("supplier_id,amount,note,account_id,created_at,cancelled_at").is("cancelled_at", null).order("id").range(start, end)) });
-  const transfers = useQuery({ queryKey: ["finance-transfer-totals"], queryFn: () => readAllRows((start, end) => supabase.from("finance_transfers").select("amount,description,created_at,cancelled_at,source_kind,source_id,target_kind,target_id").is("cancelled_at", null).order("id").range(start, end)) });
+  const cashMoves = useQuery({ queryKey: ["supplier-cash-moves"], queryFn: () => readAllRows((start, end) => supabase.from("cash_movements").select("id,supplier_id,account_id,amount,direction,category,description,ref_type,created_at,cancelled_at").is("cancelled_at", null).not("supplier_id", "is", null).order("id").range(start, end)) });const transfers = useQuery({ queryKey: ["finance-transfer-totals"], queryFn: () => readAllRows((start, end) => supabase.from("finance_transfers").select("amount,description,created_at,cancelled_at,source_kind,source_id,target_kind,target_id").is("cancelled_at", null).order("id").range(start, end)) });
   const accounts = useQuery({ queryKey: ["cash-account-kinds"], queryFn: async () => (await supabase.from("cash_accounts").select("id,kind")).data ?? [] });
   const filteredOrders = (orders.data ?? []).filter(p => purchaseMatches(p, orderFilter));
   const save = useMutation({
@@ -70,7 +70,7 @@ function Suppliers() {
   const datedOrders = filteredOrders.filter(p => p.supplier_id && visibleIds.has(p.supplier_id) && inDayRange(p.created_at, from, to));
   const supplierOrderTotals = totalsByParty(datedOrders, p => p.supplier_id);const allOrderTotals = totalsByParty(filteredOrders.filter(p => p.supplier_id && visibleIds.has(p.supplier_id)), p => p.supplier_id);
   const collections = collectedTotals({
-    payments: (payments.data ?? []).filter(p => inDayRange(p.created_at, from, to)).map(p => ({ customer_id: p.supplier_id, amount: p.amount, method: channelOf(p.note ?? "", accountKinds.get(p.account_id)), created_at: p.created_at, cancelled_at: p.cancelled_at })),
+    payments: [...(payments.data ?? []).filter(p => inDayRange(p.created_at, from, to)).map(p => ({ customer_id: p.supplier_id, amount: p.amount, method: channelOf(p.note ?? "", accountKinds.get(p.account_id)), created_at: p.created_at, cancelled_at: p.cancelled_at })), ...(cashMoves.data ?? []).filter(m => m.direction === "out" && m.ref_type !== "supplier_payment" && m.ref_type !== "virman_internal" && inDayRange(m.created_at, from, to)).map(m => ({ customer_id: m.supplier_id, amount: m.amount, method: channelOf(`${m.category ?? ""} ${m.description ?? ""}`, accountKinds.get(m.account_id)), created_at: m.created_at, cancelled_at: m.cancelled_at }))],
     transfers: (transfers.data ?? []).filter(t => inDayRange(t.created_at, from, to)),
     party: "supplier", ids: visibleIds, accountKinds,
   });

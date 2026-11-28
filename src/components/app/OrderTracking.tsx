@@ -68,10 +68,10 @@ export function OrderTracking({ sale, items }: { sale: Sale; items: Item[] }) {
       <div>
         <Label>Parça bazında teslimat</Label>
         <div className="mt-2 divide-y rounded-md border">
-          {items.map((i) => { const shipped = hasSupply ? i.shipped_qty : i.quantity; const rem = shipped - i.delivered_qty; const toShip = i.quantity - i.shipped_qty; return (
+          {items.map((i) => { const effShipped = Math.max(i.shipped_qty, i.delivered_qty); const shipped = hasSupply ? effShipped : i.quantity; const rem = shipped - i.delivered_qty; const toShip = i.quantity - effShipped; return (
             <div key={i.id} className="flex flex-wrap items-center gap-3 p-3 text-sm">
               <span className="flex-1 font-medium">{i.products?.name}</span>
-              {hasSupply && <span className="text-muted-foreground">{i.shipped_qty} / {i.quantity} sevk</span>}
+              {hasSupply && <span className="text-muted-foreground">{Math.max(i.shipped_qty, i.delivered_qty)} / {i.quantity} sevk</span>}
               <span className={i.delivered_qty === i.quantity ? "text-success" : "text-muted-foreground"}>{i.delivered_qty} / {i.quantity} teslim</span>
               {hasSupply && toShip > 0 && !closed && (readyToShip(i.id) ? <>
                 <Input type="number" min="1" max={toShip} className="h-8 w-20" aria-label="Sevk adedi" value={shipQty[i.id] ?? String(toShip)} onChange={(e) => setShipQty({ ...shipQty, [i.id]: e.target.value })} />
