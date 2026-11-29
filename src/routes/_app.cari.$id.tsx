@@ -82,11 +82,11 @@ function Statement() {
   const led = useQuery({ queryKey: ["ledger", id], queryFn: async () => (await supabase.from("customer_ledger").select("*").eq("customer_id", id).order("created_at")).data ?? [] });
   const sales = useQuery({ queryKey: ["cust-sales", id], queryFn: () => readAllRows((from, to) => supabase.from("sales").select("id,doc_no,doc_type,status,total,created_at,archived_at").eq("customer_id", id).order("created_at", { ascending: false }).order("id").range(from, to)) });
   const visibleSales = (sales.data ?? []).filter(s => Boolean(s.archived_at) === archived);
-  const saleType = new Map((sales.data ?? []).map(s => [s.id, s.doc_type]));
+  const activeSales = (sales.data ?? []).filter(s => !s.archived_at); const saleType = new Map(activeSales.map(s => [s.id, s.doc_type]));
   const pays = useQuery({ queryKey: ["cust-pays", id], queryFn: async () => (await supabase.from("payments").select("id,amount,created_at,cancelled_at").eq("customer_id", id)).data ?? [] });
   const payMap = new Map(pays.data?.filter(p => !p.cancelled_at).map((p) => [p.id, p]));
   const shown = new Set<string>();
-  const rows = statementLines((led.data ?? []).filter(l => !isRemovedLedgerEntry(l.description, Boolean(l.payment_id && pays.data?.some(p => p.id === l.payment_id && p.cancelled_at)), transfers.data ?? [])));
+  const rows = statementLines((led.data ?? []).filter(l => !(sales.isSuccess && l.sale_id && !saleType.has(l.sale_id)) && !isRemovedLedgerEntry(l.description, Boolean(l.payment_id && pays.data?.some(p => p.id === l.payment_id && p.cancelled_at)), transfers.data ?? [])));
   const cu = c.data; const liveBalance = rows.length ? rows[rows.length - 1].run : Number(cu?.balance ?? 0);
   if (!cu) return <p className="text-muted-foreground">Yükleniyor…</p>;
   return (

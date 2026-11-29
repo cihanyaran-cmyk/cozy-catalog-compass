@@ -59,10 +59,10 @@ function Customers() {
     },
   });
 
-  const orders = useQuery({ queryKey: ["customer-open-order-totals"], queryFn: () => readAllRows((start, end) => supabase.from("sale_items").select("quantity, shipped_qty, line_total, sales!inner(customer_id, status, created_at)").is("sales.archived_at", null).in("sales.doc_type", ["order", "sale"]).neq("sales.status", "cancelled").order("id").range(start, end)) });
+  const orders = useQuery({ queryKey: ["customer-open-order-totals"], queryFn: () => readAllRows((start, end) => supabase.from("sales").select("id, customer_id, status, total, created_at, sale_items(quantity, shipped_qty, line_total)").is("archived_at", null).in("doc_type", ["order", "sale"]).not("status", "in", "(cancelled,delivered,completed)").order("id").range(start, end)) });
   const payments = useQuery({ queryKey: ["customer-payment-totals"], queryFn: () => readAllRows((start, end) => supabase.from("payments").select("customer_id,amount,method,created_at,cancelled_at").is("cancelled_at", null).order("id").range(start, end)) });
   const transfers = useQuery({ queryKey: ["finance-transfer-totals"], queryFn: () => readAllRows((start, end) => supabase.from("finance_transfers").select("amount,description,created_at,cancelled_at,source_kind,source_id,target_kind,target_id").is("cancelled_at", null).order("id").range(start, end)) });
-  const accounts = useQuery({ queryKey: ["cash-account-kinds"], queryFn: async () => (await supabase.from("cash_accounts").select("id,kind")).data ?? [] });
+  const archivedSales = useQuery({ queryKey: ["customer-archived-sales"], queryFn: () => readAllRows((start, end) => supabase.from("sales").select("id, customer_id, total").not("archived_at", "is", null).in("doc_type", ["order", "sale"]).neq("status", "cancelled").order("id").range(start, end)) }); const accounts = useQuery({ queryKey: ["cash-account-kinds"], queryFn: async () => (await supabase.from("cash_accounts").select("id,kind")).data ?? [] });
   const save = useMutation({
     mutationFn: async () => {
       const payload = { ...form, group_id: form.group_id || null };
@@ -84,22 +84,16 @@ function Customers() {
   const collections = collectedTotals({ payments: (payments.data ?? []).filter(p => inDayRange(p.created_at, from, to)), transfers: (transfers.data ?? []).filter(t => inDayRange(t.created_at, from, to)), party: "customer", ids: visibleIds, accountKinds });
   const customerTotals = new Map<string, number>();
   let pendingTotal = 0;
-  for (const line of orders.data ?? []) {
-    const sale = line.sales;
-    if (!sale.customer_id || !visibleIds.has(sale.customer_id) || !inDayRange(sale.created_at, from, to)) continue;
-    const open = unshippedValue(line.quantity, line.shipped_qty, line.line_total);
-    customerTotals.set(sale.customer_id, (customerTotals.get(sale.customer_id) ?? 0) + open);
-    pendingTotal += open;
-  }
+  for (const sale of orders.data ?? []) { if (!sale.customer_id || !visibleIds.has(sale.customer_id) || !inDayRange(sale.created_at, from, to)) continue; const items = sale.sale_items ?? []; const rawTotal = items.reduce((a, l) => a + Number(l.line_total ?? 0), 0); const rawOpen = items.reduce((a, l) => a + unshippedValue(l.quantity, l.shipped_qty, l.line_total), 0); const ratio = rawTotal > 0 ? Math.min(1, Math.max(0, rawOpen / rawTotal)) : 1; const open = roundMoney(Number(sale.total ?? 0) * ratio); if (open <= 0) continue; customerTotals.set(sale.customer_id, (customerTotals.get(sale.customer_id) ?? 0) + open); pendingTotal += open; }
   for (const [id, value] of customerTotals) customerTotals.set(id, roundMoney(value));
   pendingTotal = roundMoney(pendingTotal);
   const totalsLoading = orders.isPending || payments.isPending || transfers.isPending || accounts.isPending || list.isPending;
   const totalsError = orders.isError || payments.isError || transfers.isError || accounts.isError || list.isError;
   const money = (value: number | undefined) => totalsError ? "—" : totalsLoading ? "…" : formatTL(value ?? 0);
-  const customerPay = (id: string): MethodTotals => collections.byCustomer.get(id) ?? { cash: 0, card: 0, transfer: 0, total: 0 };
+  const archivedDeduction = new Map<string, number>(); for (const x of archivedSales.data ?? []) { if (x.customer_id) archivedDeduction.set(x.customer_id, roundMoney((archivedDeduction.get(x.customer_id) ?? 0) + Number(x.total ?? 0))); } const liveBal = (c: any) => roundMoney(Number(c.balance ?? 0) - (archivedDeduction.get(c.id) ?? 0)); const customerPay = (id: string): MethodTotals => collections.byCustomer.get(id) ?? { cash: 0, card: 0, transfer: 0, total: 0 };
   function exportCsv() {
     const head = ["Ad Soyad", "Telefon", "E-posta", "Şehir", "Grup", "Bekleyen sipariş toplamı", "Alınan ödeme", "Nakit", "Kart", "Havale", "Bakiye"];
-    const lines = rows.map((c) => { const pay = customerPay(c.id); return [c.full_name, c.phone, c.email, c.city, groupName(c.group_id), customerTotals.get(c.id) ?? 0, pay.total, pay.cash, pay.card, pay.transfer, c.balance].map(csvCell).join(";"); });
+    const lines = rows.map((c) => { const pay = customerPay(c.id); return [c.full_name, c.phone, c.email, c.city, groupName(c.group_id), customerTotals.get(c.id) ?? 0, pay.total, pay.cash, pay.card, pay.transfer, liveBal(c)].map(csvCell).join(";"); });
     const blob = new Blob(["\uFEFF" + [head.join(";"), ...lines].join("\n")], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "musteriler.csv"; a.click();
   }
@@ -155,7 +149,7 @@ function Customers() {
                 <TableCell className="whitespace-nowrap text-right tabular-nums">{money(pay.cash)}</TableCell>
                 <TableCell className="whitespace-nowrap text-right tabular-nums">{money(pay.card)}</TableCell>
                 <TableCell className="whitespace-nowrap text-right tabular-nums">{money(pay.transfer)}</TableCell>
-                <TableCell className={`whitespace-nowrap text-right tabular-nums ${Number(c.balance) > 0 ? "text-destructive" : ""}`}>{formatTL(c.balance)}</TableCell>
+                <TableCell className={`whitespace-nowrap text-right tabular-nums ${Number(liveBal(c)) > 0 ? "text-destructive" : ""}`}>{formatTL(liveBal(c))}</TableCell>
                 <TableCell className="hidden whitespace-nowrap text-muted-foreground lg:table-cell">{formatDate(c.created_at)}</TableCell>
               </TableRow>
             ); })}
