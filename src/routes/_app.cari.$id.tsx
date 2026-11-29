@@ -51,7 +51,7 @@ function Statement() {
   const qc = useQueryClient();
   const [archived, setArchived] = useState(false);
   const [detailedPrint, setDetailedPrint] = useState(false);
-  const saleItems = useQuery({ queryKey: ["cust-sale-items", id], enabled: detailedPrint, queryFn: async () => { const ids = (sales.data ?? []).map(s => s.id); if (!ids.length) return []; return (await supabase.from("sale_items").select("sale_id,quantity,unit_price,total,description,products(name)").in("sale_id", ids)).data ?? []; } });
+  const saleIds = (sales.data ?? []).map(s => s.id); const saleItems = useQuery({ queryKey: ["cust-sale-items", id, saleIds.length], enabled: saleIds.length > 0, queryFn: async () => (await supabase.from("sale_items").select("sale_id,quantity,unit_price,total,description,products(name)").in("sale_id", saleIds)).data ?? [] });
   const [editOpen, setEditOpen] = useState(false);
   const [form, setForm] = useState(emptyCustomer);
   const [openSale, setOpenSale] = useState<string | null>(null);
