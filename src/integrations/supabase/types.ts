@@ -564,6 +564,7 @@ export type Database = {
           created_at: string
           created_by: string | null
           customer_id: string
+          direction: string
           id: string
           method: string
           note: string | null
@@ -576,6 +577,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           customer_id: string
+          direction?: string
           id?: string
           method: string
           note?: string | null
@@ -588,6 +590,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           customer_id?: string
+          direction?: string
           id?: string
           method?: string
           note?: string | null
@@ -1508,6 +1511,7 @@ export type Database = {
           cancelled_at: string | null
           created_at: string
           created_by: string | null
+          direction: string
           id: string
           note: string | null
           supplier_id: string
@@ -1518,6 +1522,7 @@ export type Database = {
           cancelled_at?: string | null
           created_at?: string
           created_by?: string | null
+          direction?: string
           id?: string
           note?: string | null
           supplier_id: string
@@ -1528,6 +1533,7 @@ export type Database = {
           cancelled_at?: string | null
           created_at?: string
           created_by?: string | null
+          direction?: string
           id?: string
           note?: string | null
           supplier_id?: string
