@@ -107,7 +107,7 @@ function Statement() {
           <div className={`font-display text-3xl font-semibold ${liveBalance > 0 ? "text-destructive" : "text-success"}`}>{formatTL(liveBalance)}</div>
           <div className="text-xs text-muted-foreground">{liveBalance > 0 ? "Müşteri borçlu" : liveBalance < 0 ? "Müşteri alacaklı" : "Hesap kapalı"}</div></div>
       </div>
-      <div className="rounded-lg border bg-card p-4"><PaymentForm customerId={id} suggested={Math.max(0, liveBalance)} /></div>
+      
       <div className="rounded-lg border bg-card"><Table>
         <TableHeader><TableRow><TableHead>Tarih</TableHead><TableHead>Açıklama</TableHead><TableHead className="text-right">Borç</TableHead><TableHead className="text-right">Alacak</TableHead><TableHead className="text-right">Bakiye</TableHead></TableRow></TableHeader>
         <TableBody>
