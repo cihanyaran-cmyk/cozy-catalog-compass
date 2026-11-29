@@ -98,7 +98,7 @@ function SupplierLedger() {
     const { data, error } = await supabase.from("suppliers").select("*").eq("id", id).single(); if (error) throw error; return data;
   } });
   const purchases = useQuery({ queryKey: ["supplier-purchases", id], queryFn: async () => {
-    return readAllRows((from, to) => supabase.from("purchase_orders").select("*,production_orders(id,state,sale_id,accepted_at,production_lines(id,procurement_quantity,specifications,sale_items(description,products(name)))),purchase_items(quantity,unit_cost,products(name))").eq("supplier_id", id).order("created_at", { ascending: false }).order("id").range(from, to));
+    return readAllRows((from, to) => supabase.from("purchase_orders").select("*,production_orders(id,state,sale_id,accepted_at,sales(doc_no,total,doc_type,status,archived_at),production_lines(id,procurement_quantity,specifications,sale_items(description,products(name)))),purchase_items(quantity,unit_cost,products(name))").eq("supplier_id", id).order("created_at", { ascending: false }).order("id").range(from, to));
   } });
   const payments = useQuery({ queryKey: ["supplier-payments", id], queryFn: async () => {
     const { data, error } = await supabase.from("supplier_payments").select("*").is("cancelled_at", null).eq("supplier_id", id).order("created_at", { ascending: false }); if (error) throw error; return data ?? [];
