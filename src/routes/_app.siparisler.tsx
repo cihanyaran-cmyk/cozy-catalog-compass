@@ -26,8 +26,8 @@ function Orders() {
     .select("id,doc_no,status,delivery_date,actual_delivery_date,assembly_required,assembly_done,total,assigned_to,customers(full_name,phone),profiles(full_name)")
     .is("archived_at", null).not("confirmed_at", "is", null).neq("status", "completed").order("delivery_date", { ascending: true, nullsFirst: false })).data ?? [] });
   const today = todayIstanbul();
-  const rows = (list.data ?? []).filter((o) =>
-    filter === "all" ? true : filter === "open" ? isOpenOrder(o.status) : filter === "late" ? isLate(o, today) : (o.status === filter) && (!q.trim() || String(o.doc_no).includes(q.trim().toLowerCase()) || (o.customers?.full_name ?? "").toLocaleLowerCase("tr").includes(q.trim().toLocaleLowerCase("tr"))));
+  const term = q.trim().replace(/^#/, "").toLocaleLowerCase("tr");
+  const rows = (list.data ?? []).filter((o) => (filter === "all" ? true : filter === "open" ? isOpenOrder(o.status) : filter === "late" ? isLate(o, today) : o.status === filter) && (!term || String(o.doc_no).includes(term) || (o.customers?.full_name ?? "").toLocaleLowerCase("tr").includes(term) || (o.customers?.phone ?? "").includes(term)));
   const lateCount = (list.data ?? []).filter((o) => isLate(o, today)).length;
   return (
     <div>
