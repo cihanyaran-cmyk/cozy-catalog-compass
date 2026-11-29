@@ -246,6 +246,13 @@
       "when": 1795936698379,
       "tag": "0034_allow_update_delete_supplier_adjustments",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1795938750112,
+      "tag": "0035_allow_update_purchase_orders",
+      "breakpoints": true
     }
   ]
 }
