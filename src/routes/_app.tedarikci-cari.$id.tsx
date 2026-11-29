@@ -105,7 +105,7 @@ function SupplierLedger() {
   } });
   const transfers = usePartyTransfers("supplier", id); const adjustments = useQuery({ queryKey: ["supplier-adjustments", id], queryFn: async () => (await supabase.from("supplier_balance_adjustments").select("*").eq("supplier_id", id)).data ?? [] });
   const virman = (transfers.data ?? []).filter(t => !t.cancelled_at);
-  const visible = (purchases.data ?? []).filter(p => purchaseMatches(p, filter));
+  const visible = (purchases.data ?? []).filter(p => (filter === "archived" ? Boolean(p.archived_at) : !p.archived_at) && purchaseMatches(p, filter));
   const pending = (purchases.data ?? []).filter(p => purchaseMatches(p, "pending") && purchaseMatches(p, "approved"));
   const supplierField = (k: keyof typeof form) => ({ value: form[k], onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm({ ...form, [k]: e.target.value }) });
   return <div className="space-y-6"><Link to="/tedarikciler" className="text-sm text-primary">← Tedarikçiler</Link><PageHeader title={info.data?.name ?? "Tedarikçi cari"} actions={canEdit && info.data && <div className="flex flex-wrap items-center gap-2"><label className="inline-flex items-center gap-2 text-sm"><Switch aria-label={`${info.data.name} aktif`} checked={info.data.active} onCheckedChange={v => toggleActive(v)} />{info.data.active ? "Aktif" : "Pasif"}</label><Button variant="outline" onClick={openSupplier}><Pencil />Kartı düzenle</Button><Button variant="outline" onClick={removeSupplier}><Trash2 />Sil</Button></div>} />

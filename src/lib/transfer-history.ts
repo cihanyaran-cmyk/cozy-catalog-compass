@@ -9,7 +9,7 @@ export function transferForEntry(transfers: EditableTransfer[], description: str
   }
   const m = text.match(/^Virman düzeltmesi\s*[---]\s*(.+)$/i);
   if (!m) return undefined;
-  const tail = m[1].replace(uuidRe, "").replace(/^[\s---]+/, "").trim();
+  const tail = (m[1] ?? "").replace(uuidRe, "").replace(/^[\s---]+/, "").trim();
   return tail ? transfers.find(t => t.cancelled_at === null && (t.description === tail || tail.endsWith(t.description))) : undefined;
 }
 export function isRemovedLedgerEntry(description: string | null, paymentCancelled: boolean, transfers: EditableTransfer[]) {
@@ -20,7 +20,7 @@ export function isRemovedLedgerEntry(description: string | null, paymentCancelle
   if (id && cancelled.some(t => t.id === id)) return true;
   if (text.startsWith("Virman düzeltmesi")) {
     const m = text.match(/^Virman düzeltmesi\s*[---]\s*(.+)$/i);
-    const tail = m ? m[1].replace(uuidRe, "").replace(/^[\s---]+/, "").trim() : "";
+    const tail = m ? (m[1] ?? "").replace(uuidRe, "").replace(/^[\s---]+/, "").trim() : "";
     if (tail && cancelled.some(t => t.description === tail || tail.endsWith(t.description))) return true;
   }
   return false;

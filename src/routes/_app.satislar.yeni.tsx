@@ -35,7 +35,7 @@ type Pay = { method: "cash" | "card" | "transfer"; amount: string };
 
 function NewSalePage() {
   const { edit } = Route.useSearch();
-  return <SaleEditor editId={edit} />;
+  return <SaleEditor {...(edit ? { editId: edit } : {})} />;
 }
 
 export function SaleEditor({ editId, onSaved, onCancel }: { editId?: string; onSaved?: (id: string) => void; onCancel?: () => void }) {

@@ -78,7 +78,7 @@ export function SaleDetail({ saleId, embedded, onEdit }: { saleId: string; embed
             </Button>
           ))}
           {!s.archived_at && s.confirmed_at && !["delivered","cancelled","completed"].includes(s.status) && <Button variant="outline" onClick={() => onEdit ? onEdit() : nav({ to: "/satislar/yeni", search: { edit: id } })}><Pencil />Düzenle</Button>}
-          <ArchiveButton kind="sale" id={id} archived={Boolean(s.archived_at)} onDone={embedded ? undefined : () => nav({ to: "/satislar" })} />
+          <ArchiveButton kind="sale" id={id} archived={Boolean(s.archived_at)} {...(embedded ? {} : { onDone: () => nav({ to: "/satislar" }) })} />
           <Button variant="outline" onClick={() => window.print()}><Printer />Yazdır</Button>
         </div>
       </div>

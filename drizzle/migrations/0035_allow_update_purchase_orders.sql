@@ -1,0 +1,1 @@
+CREATE POLICY "allow_update_purchase_orders" ON public.purchase_orders FOR UPDATE TO authenticated USING (true) WITH CHECK (true);

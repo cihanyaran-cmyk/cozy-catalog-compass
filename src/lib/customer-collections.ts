@@ -58,7 +58,7 @@ function remember(all: MethodTotals, byParty: Map<string, MethodTotals>, partyId
 }
 
 export function paymentTotals(rows: readonly PaymentSlice[], customerIds?: ReadonlySet<string>) {
-  return collectedTotals({ payments: rows, transfers: [], party: "customer", ids: customerIds });
+  return collectedTotals({ payments: rows, transfers: [], party: "customer", ...(customerIds ? { ids: customerIds } : {}) });
 }
 
 export function collectedTotals({ payments, transfers, party, ids, accountKinds = new Map() }: {
