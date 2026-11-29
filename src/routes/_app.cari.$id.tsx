@@ -94,7 +94,7 @@ function Statement() {
     <div className="mx-auto max-w-4xl space-y-6">
       <div className="flex items-center justify-between print:hidden">
         <Link to="/musteriler" className="text-sm text-muted-foreground hover:text-foreground">← Müşteriler</Link>
-        <div className="flex items-center gap-2">{canEdit && <StandardFinanceButton defaultCustomerId={id} />}<Button variant="outline" onClick={() => window.print()}><Printer />Ekstre yazdır</Button></div>
+        <div className="flex items-center gap-2"><StandardFinanceButton defaultCustomerId={id} /><Button variant="outline" onClick={() => window.print()}><Printer />Ekstre yazdır</Button></div>
       </div>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div><div className="flex flex-wrap items-center gap-2"><h1 className="font-display text-3xl font-semibold">{cu.full_name}</h1>

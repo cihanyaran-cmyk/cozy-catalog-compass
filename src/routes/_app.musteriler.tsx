@@ -1,3 +1,4 @@
+import { StandardFinanceButton } from "@/components/app/StandardFinanceModal";
 import { csvCell } from "@/lib/reports";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -101,7 +102,7 @@ function Customers() {
 
   return (
     <PinnedList header={<>
-      <PageHeader title="Müşteriler" description={`${rows.length} kayıt`} actions={<>
+      <PageHeader title="Müşteriler" actions={<StandardFinanceButton />} description={`${rows.length} kayıt`} actions={<>
         <Button variant="outline" onClick={exportCsv}><Download />Excel</Button>
         {canWrite && <Button onClick={openNew}><Plus />Yeni Müşteri</Button>}
       </>} />
