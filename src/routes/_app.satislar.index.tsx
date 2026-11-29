@@ -32,7 +32,7 @@ function SalesList() {
   const [q, setQ] = useState("");
   const list = useQuery({ queryKey: ["sales"], queryFn: () => readAllRows((from, to) => supabase.from("sales").select("*, customers(full_name)").order("created_at", { ascending: false }).order("id").range(from, to)) });
   const term = q.trim().toLocaleLowerCase("tr");
-  const rows = (list.data ?? []).filter((s) => (type === "archived" ? Boolean(s.archived_at) : !s.archived_at && (type === "all" || s.doc_type === type)) &&
+  const unlinkedPays = useQuery({ queryKey: ["all-unlinked-pays"], queryFn: async () => { const [p, sa] = await Promise.all([supabase.from("payments").select("customer_id,amount,sale_id,cancelled_at"), supabase.from("sales").select("id,customer_id,total,paid,doc_type,status,archived_at,created_at").is("archived_at", null).neq("status", "cancelled").order("created_at")]); const poolByCust: Record<string, number> = {}; for (const x of (p.data ?? [])) { if (!x.cancelled_at && !x.sale_id && x.customer_id) poolByCust[x.customer_id] = (poolByCust[x.customer_id] || 0) + Number(x.amount || 0); } const map: Record<string, number> = {}; for (const r of (sa.data ?? [])) { if (r.doc_type === "quote" || !r.customer_id) continue; const need = Math.max(0, Number(r.total || 0) - Number(r.paid || 0)); const add = Math.min(need, poolByCust[r.customer_id] || 0); map[r.id] = add; poolByCust[r.customer_id] = (poolByCust[r.customer_id] || 0) - add; } return map; } }); const rows = (list.data ?? []).filter((s) => (type === "archived" ? Boolean(s.archived_at) : !s.archived_at && (type === "all" || s.doc_type === type)) &&
     (!term || String(s.doc_no).includes(term) || (s.customers?.full_name ?? "").toLocaleLowerCase("tr").includes(term)));
   return (
     <div>
@@ -48,7 +48,7 @@ function SalesList() {
         <TableHeader><TableRow><TableHead>No</TableHead><TableHead>Tarih</TableHead><TableHead>Tür</TableHead><TableHead>Müşteri</TableHead><TableHead className="text-right">Tutar</TableHead><TableHead className="text-right">Kalan</TableHead><TableHead /></TableRow></TableHeader>
         <TableBody>
           {rows.length === 0 && <TableRow><TableCell colSpan={6} className="py-10 text-center text-muted-foreground">{list.isLoading ? "Yükleniyor…" : "Belge yok."}</TableCell></TableRow>}
-          {rows.map((s) => { const rem = Number(s.total) - Number(s.paid); return (
+          {rows.map((s) => { const rem = Math.max(0, Number(s.total) - Number(s.paid) - Number(unlinkedPays.data?.[s.id] ?? 0)); return (
             <TableRow key={s.id} className="cursor-pointer">
               <TableCell><Link to="/satislar/$id" params={{ id: s.id }} className="font-mono font-medium text-primary hover:underline">#{s.doc_no}</Link></TableCell>
               <TableCell className="text-muted-foreground">{formatDate(s.created_at)}</TableCell>

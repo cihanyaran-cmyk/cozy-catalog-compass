@@ -49,7 +49,7 @@ export function SaleDetail({ saleId, embedded, onEdit }: { saleId: string; embed
   const pays = useQuery({ queryKey: ["sale-pays", id], queryFn: async () => (await supabase.from("payments").select("*").is("cancelled_at", null).or(sale.data?.customer_id?`sale_id.eq.${id},and(customer_id.eq.${sale.data.customer_id},sale_id.is.null)`:`sale_id.eq.${id}`).order("created_at",{ascending:false})).data ?? [] });
   const s = sale.data;
   if (!s) return <p className="text-muted-foreground">{sale.isError ? "Belge bulunamadı." : "Yükleniyor…"}</p>;
-  const rem = Number(s.total) - Number(s.paid);
+  const extraPays = useQuery({ queryKey: ["sale-cust-pays", s?.customer_id], enabled: Boolean(s?.customer_id), queryFn: async () => { const [p, sa] = await Promise.all([supabase.from("payments").select("amount,sale_id,cancelled_at").eq("customer_id", s.customer_id), supabase.from("sales").select("id,total,paid,doc_type,status,archived_at,created_at").eq("customer_id", s.customer_id).is("archived_at", null).neq("status", "cancelled").order("created_at")]); const unlinked = (p.data ?? []).filter((x:any) => !x.cancelled_at && !x.sale_id).reduce((a:number, x:any) => a + Number(x.amount || 0), 0); let pool = unlinked; const map: Record<string, number> = {}; for (const row of (sa.data ?? [])) { if (row.doc_type === "quote") continue; const need = Math.max(0, Number(row.total || 0) - Number(row.paid || 0)); const add = Math.min(need, pool); map[row.id] = add; pool -= add; } return map; } }); const effectivePaid = Number(s.paid || 0) + Number(extraPays.data?.[s.id] ?? 0); const rem = Math.max(0, Number(s.total || 0) - effectivePaid);
 
   async function confirm(as: DocumentType) {
     setConverting(true);
@@ -128,7 +128,7 @@ export function SaleDetail({ saleId, embedded, onEdit }: { saleId: string; embed
           {Number(s.shipping_fee) > 0 && <Row l="Nakliye" v={s.shipping_fee} />}
           {Number(s.assembly_fee) > 0 && <Row l="Montaj" v={s.assembly_fee} />}
           <div className="flex justify-between border-t pt-2 text-lg font-semibold"><span>Toplam</span><span>{formatTL(s.total)}</span></div>
-          {(s.doc_type !== "quote" || s.confirmed_at) && <><Row l="Ödenen" v={s.paid} /><div className={`flex justify-between font-medium ${rem > 0 ? "text-destructive" : ""}`}><span>Kalan</span><span>{formatTL(rem)}</span></div></>}
+          {(s.doc_type !== "quote" || s.confirmed_at) && <><Row l="Ödenen" v={effectivePaid} /><div className={`flex justify-between font-medium ${rem > 0 ? "text-destructive" : ""}`}><span>Kalan</span><span>{formatTL(rem)}</span></div></>}
         </div>
         {s.notes && <p className="mt-6 whitespace-pre-wrap border-t pt-4 text-sm">{s.notes}</p>}
         <div className="mt-12 hidden grid-cols-2 gap-8 text-center text-sm print:grid"><div className="border-t pt-2">Satıcı</div><div className="border-t pt-2">Müşteri</div></div>
