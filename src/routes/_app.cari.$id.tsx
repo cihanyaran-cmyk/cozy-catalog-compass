@@ -47,6 +47,8 @@ function Statement() {
   const nav = useNavigate();
   const qc = useQueryClient();
   const [archived, setArchived] = useState(false);
+  const [detailedPrint, setDetailedPrint] = useState(false);
+  const saleItems = useQuery({ queryKey: ["cust-sale-items", id], enabled: detailedPrint, queryFn: async () => { const ids = (sales.data ?? []).map(s => s.id); if (!ids.length) return []; return (await supabase.from("sale_items").select("sale_id,quantity,unit_price,total,description,products(name)").in("sale_id", ids)).data ?? []; } });
   const [editOpen, setEditOpen] = useState(false);
   const [form, setForm] = useState(emptyCustomer);
   const [openSale, setOpenSale] = useState<string | null>(null);
@@ -94,7 +96,7 @@ function Statement() {
     <div className="mx-auto max-w-4xl space-y-6">
       <div className="flex items-center justify-between print:hidden">
         <Link to="/musteriler" className="text-sm text-muted-foreground hover:text-foreground">← Müşteriler</Link>
-        <div className="flex items-center gap-2"><StandardFinanceButton defaultCustomerId={id} /><Button variant="outline" onClick={() => window.print()}><Printer />Ekstre yazdır</Button></div>
+        <div className="flex items-center gap-2"><StandardFinanceButton defaultCustomerId={id} /><Button variant="outline" onClick={() => { setDetailedPrint(false); setTimeout(() => window.print(), 100); }}><Printer />Ekstre yazdır</Button><Button variant="outline" onClick={() => { setDetailedPrint(true); setTimeout(() => window.print(), 450); }}><Printer />Ayrıntılı ekstre yazdır</Button></div>
       </div>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div><div className="flex flex-wrap items-center gap-2"><h1 className="font-display text-3xl font-semibold">{cu.full_name}</h1>
@@ -114,7 +116,7 @@ function Statement() {
           {rows.length === 0 && <TableRow><TableCell colSpan={5} className="py-8 text-center text-muted-foreground">Hareket yok.</TableCell></TableRow>}
           {rows.map((r) => (
             <TableRow key={r.id}><TableCell className="whitespace-nowrap text-muted-foreground">{formatDateTime(r.created_at)}</TableCell>
-              <TableCell>{r.sale_id ? <button type="button" className="hover:underline" onClick={() => openDocument(r.sale_id!)}>{ledgerDocumentLabel(r.description ?? "", saleType.get(r.sale_id))}</button> : r.description}{(() => { const transfer = transferForEntry(transfers.data ?? [], r.description); return transfer ? <TransferEditButton transfer={transfer} /> : null; })()}</TableCell>
+              <TableCell>{r.sale_id ? <button type="button" className="hover:underline" onClick={() => openDocument(r.sale_id!)}>{ledgerDocumentLabel(r.description ?? "", saleType.get(r.sale_id))}</button> : r.description}{detailedPrint && r.sale_id && <ul className="mt-1 space-y-0.5 pl-3 text-xs text-muted-foreground">{(saleItems.data ?? []).filter((it: any) => it.sale_id === r.sale_id).map((it: any, idx: number) => <li key={idx}>• {it.products?.name || it.description || "Ürün"} ({it.quantity} × {formatTL(it.unit_price)} = {formatTL(it.total)})</li>)}</ul>}{(() => { const transfer = transferForEntry(transfers.data ?? [], r.description); return transfer ? <TransferEditButton transfer={transfer} /> : null; })()}</TableCell>
               <TableCell className="text-right">{r.entry_type === "debit" ? formatTL(r.amount) : ""}</TableCell>
               <TableCell className="text-right">{r.entry_type === "credit" ? formatTL(r.amount) : ""}{(() => { const p = r.payment_id ? payMap.get(r.payment_id) : undefined; if (!p || shown.has(p.id)) return null; shown.add(p.id); return <PaymentEditButton kind="customer" id={p.id} amount={Number(p.amount)} createdAt={p.created_at} />; })()}</TableCell>
               <TableCell className="text-right font-medium">{formatTL(r.run)}</TableCell></TableRow>))}
