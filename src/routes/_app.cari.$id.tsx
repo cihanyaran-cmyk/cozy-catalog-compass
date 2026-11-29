@@ -87,7 +87,7 @@ function Statement() {
   const payMap = new Map(pays.data?.filter(p => !p.cancelled_at).map((p) => [p.id, p]));
   const shown = new Set<string>();
   const rows = statementLines((led.data ?? []).filter(l => !(sales.isSuccess && l.sale_id && !saleType.has(l.sale_id)) && !isRemovedLedgerEntry(l.description, Boolean(l.payment_id && pays.data?.some(p => p.id === l.payment_id && p.cancelled_at)), transfers.data ?? [])));
-  const cu = c.data; const liveBalance = rows.length ? rows[rows.length - 1].run : Number(cu?.balance ?? 0);
+  const cu = c.data; const lastRow = rows[rows.length - 1]; const liveBalance = lastRow ? lastRow.run : Number(cu?.balance ?? 0);
   if (!cu) return <p className="text-muted-foreground">Yükleniyor…</p>;
   return (
     <div className="mx-auto max-w-4xl space-y-6">
@@ -113,7 +113,7 @@ function Statement() {
           {rows.length === 0 && <TableRow><TableCell colSpan={5} className="py-8 text-center text-muted-foreground">Hareket yok.</TableCell></TableRow>}
           {rows.map((r) => (
             <TableRow key={r.id}><TableCell className="whitespace-nowrap text-muted-foreground">{formatDateTime(r.created_at)}</TableCell>
-              <TableCell>{r.sale_id ? <button type="button" className="hover:underline" onClick={() => openDocument(r.sale_id!)}>{ledgerDocumentLabel(r.description, saleType.get(r.sale_id))}</button> : r.description}{(() => { const transfer = transferForEntry(transfers.data ?? [], r.description); return transfer ? <TransferEditButton transfer={transfer} /> : null; })()}</TableCell>
+              <TableCell>{r.sale_id ? <button type="button" className="hover:underline" onClick={() => openDocument(r.sale_id!)}>{ledgerDocumentLabel(r.description ?? "", saleType.get(r.sale_id))}</button> : r.description}{(() => { const transfer = transferForEntry(transfers.data ?? [], r.description); return transfer ? <TransferEditButton transfer={transfer} /> : null; })()}</TableCell>
               <TableCell className="text-right">{r.entry_type === "debit" ? formatTL(r.amount) : ""}</TableCell>
               <TableCell className="text-right">{r.entry_type === "credit" ? formatTL(r.amount) : ""}{(() => { const p = r.payment_id ? payMap.get(r.payment_id) : undefined; if (!p || shown.has(p.id)) return null; shown.add(p.id); return <PaymentEditButton kind="customer" id={p.id} amount={Number(p.amount)} createdAt={p.created_at} />; })()}</TableCell>
               <TableCell className="text-right font-medium">{formatTL(r.run)}</TableCell></TableRow>))}

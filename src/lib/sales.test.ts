@@ -32,7 +32,8 @@ describe("cari belge açıklaması", () => {
       { id: "c", entry_type: "credit", amount: 50000, description: "Tahsilat", sale_id: "s1", payment_id: "p1" },
     ]);
     expect(rows.map(r => r.id)).toEqual(["a", "c"]);
-    expect(rows[0]).toMatchObject({ entry_type: "debit", amount: 280000, run: 280000 });
-    expect(rows[1].run).toBe(230000);
+    const [first, second] = rows;
+    expect(first).toMatchObject({ entry_type: "debit", amount: 280000, run: 280000 });
+    expect(second?.run).toBe(230000);
   });
 });
