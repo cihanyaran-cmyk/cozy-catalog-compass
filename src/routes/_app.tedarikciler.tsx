@@ -45,10 +45,10 @@ function Suppliers() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const list = useQuery({ queryKey: ["suppliers"], queryFn: async () => (await supabase.from("suppliers").select("*").order("name")).data ?? [] });
-  const orders = useQuery({ queryKey: ["supplier-order-totals"], queryFn: () => readAllRows((start, end) => supabase.from("purchase_orders").select("id,supplier_id,total,status,created_at,archived_at,supplier_approval_required,supplier_approved_at,production_orders(state)").is("archived_at", null).order("id").range(start, end)) });
+  const orders = useQuery({ queryKey: ["supplier-order-totals"], queryFn: () => readAllRows((start, end) => supabase.from("purchase_orders").select("id,supplier_id,total,status,created_at,archived_at,supplier_approval_required,supplier_approved_at,production_orders(state,sale_id,sales(doc_type,status,archived_at))").is("archived_at", null).order("id").range(start, end)) });
   const payments = useQuery({ queryKey: ["supplier-payment-totals"], queryFn: () => readAllRows((start, end) => supabase.from("supplier_payments").select("supplier_id,amount,note,account_id,created_at,cancelled_at").is("cancelled_at", null).order("id").range(start, end)) });
   const cashMoves = useQuery({ queryKey: ["supplier-cash-moves"], queryFn: () => readAllRows((start, end) => supabase.from("cash_movements").select("id,supplier_id,account_id,amount,direction,category,description,ref_type,created_at,cancelled_at").is("cancelled_at", null).not("supplier_id", "is", null).order("id").range(start, end)) });const transfers = useQuery({ queryKey: ["finance-transfer-totals"], queryFn: () => readAllRows((start, end) => supabase.from("finance_transfers").select("amount,description,created_at,cancelled_at,source_kind,source_id,target_kind,target_id").is("cancelled_at", null).order("id").range(start, end)) });
-  const accounts = useQuery({ queryKey: ["cash-account-kinds"], queryFn: async () => (await supabase.from("cash_accounts").select("id,kind")).data ?? [] });
+  const adjustments = useQuery({ queryKey: ["supplier-all-adjustments"], queryFn: () => readAllRows((start, end) => supabase.from("supplier_balance_adjustments").select("id,supplier_id,amount,direction,description,created_at").order("id").range(start, end)) }); const accounts = useQuery({ queryKey: ["cash-account-kinds"], queryFn: async () => (await supabase.from("cash_accounts").select("id,kind")).data ?? [] });
   const filteredOrders = (orders.data ?? []).filter(p => purchaseMatches(p, orderFilter));
   const save = useMutation({
     mutationFn: async () => {
@@ -68,7 +68,7 @@ function Suppliers() {
   const visibleIds = new Set(rows.map(s => s.id));
   const accountKinds = new Map((accounts.data ?? []).map(a => [a.id, a.kind]));
   const datedOrders = filteredOrders.filter(p => p.supplier_id && visibleIds.has(p.supplier_id) && inDayRange(p.created_at, from, to));
-  const supplierOrderTotals = totalsByParty(datedOrders, p => p.supplier_id);const allOrderTotals = totalsByParty(filteredOrders.filter(p => p.supplier_id && visibleIds.has(p.supplier_id)), p => p.supplier_id);
+  const supplierOrderTotals = totalsByParty(datedOrders, p => p.supplier_id);const deliveredOrders = (orders.data ?? []).filter(p => p.supplier_id && visibleIds.has(p.supplier_id) && (["received","delivered","completed"].includes(p.status) || Boolean(p.production_orders?.sales && !p.production_orders.sales.archived_at && (p.production_orders.sales.doc_type === "sale" || ["delivered","completed"].includes(p.production_orders.sales.status)))));const allOrderTotals = totalsByParty(deliveredOrders, p => p.supplier_id);const datedDeliveredTotals = totalsByParty(deliveredOrders.filter(p => inDayRange(p.created_at, from, to)), p => p.supplier_id);
   const collections = collectedTotals({
     payments: [...(payments.data ?? []).filter(p => inDayRange(p.created_at, from, to)).map(p => ({ customer_id: p.supplier_id, amount: p.amount, method: channelOf(p.note ?? "", accountKinds.get(p.account_id)), created_at: p.created_at, cancelled_at: p.cancelled_at })), ...(cashMoves.data ?? []).filter(m => m.direction === "out" && m.ref_type !== "supplier_payment" && m.ref_type !== "virman_internal" && inDayRange(m.created_at, from, to)).map(m => ({ customer_id: m.supplier_id, amount: m.amount, method: channelOf(`${m.category ?? ""} ${m.description ?? ""}`, accountKinds.get(m.account_id)), created_at: m.created_at, cancelled_at: m.cancelled_at }))],
     transfers: (transfers.data ?? []).filter(t => inDayRange(t.created_at, from, to)),
@@ -77,7 +77,7 @@ function Suppliers() {
   const totalsLoading = orders.isPending || payments.isPending || transfers.isPending || accounts.isPending || list.isPending;
   const totalsError = orders.isError || payments.isError || transfers.isError || accounts.isError || list.isError;
   const money = (value: number | undefined) => totalsError ? "—" : totalsLoading ? "…" : formatTL(value ?? 0);
-  const supplierPay = (id: string): MethodTotals => collections.byCustomer.get(id) ?? { cash: 0, card: 0, transfer: 0, total: 0 };
+  const adjNet = new Map<string, number>(); const adjDated = new Map<string, number>(); for (const a of adjustments.data ?? []) { if (!a.supplier_id || (a.description ?? "").includes("Virman") || (a.description ?? "").startsWith("Belge düzeltmesi")) continue; const d = a.direction === "increase" ? Number(a.amount) : -Number(a.amount); adjNet.set(a.supplier_id, (adjNet.get(a.supplier_id) ?? 0) + d); if (inDayRange(a.created_at, from, to)) adjDated.set(a.supplier_id, (adjDated.get(a.supplier_id) ?? 0) + d); } const supplierPay = (id: string): MethodTotals => collections.byCustomer.get(id) ?? { cash: 0, card: 0, transfer: 0, total: 0 };
   return (
     <PinnedList header={<>
       <PageHeader title="Tedarikçiler" description={`${rows.length} tedarikçi`} actions={canWrite && <Button onClick={() => { setForm(empty); setOpen(true); }}><Plus />Yeni Tedarikçi</Button>} />
@@ -105,7 +105,7 @@ function Suppliers() {
         <TableHeader className="[&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:whitespace-nowrap [&_th]:bg-card"><TableRow><TableHead>Firma</TableHead><TableHead>Yetkili</TableHead><TableHead>Telefon</TableHead><TableHead className="text-right">Sipariş</TableHead><TableHead className="text-right">Ödeme</TableHead><TableHead className="text-right">Nakit</TableHead><TableHead className="text-right">Kart</TableHead><TableHead className="text-right">Havale</TableHead><TableHead className="text-right">Borcumuz</TableHead></TableRow></TableHeader>
         <TableBody>
           {rows.length === 0 && <TableRow><TableCell colSpan={9} className="py-10 text-center text-muted-foreground">{orders.isPending || list.isPending ? "Yükleniyor…" : "Seçiminizle eşleşen tedarikçi bulunamadı."}</TableCell></TableRow>}
-          {rows.map((s) => { const pay = supplierPay(s.id); const netDebt = (from || to) ? ((supplierOrderTotals.get(s.id) ?? 0) - pay.total) : ((allOrderTotals.get(s.id) ?? 0) - pay.total); return (
+          {rows.map((s) => { const pay = supplierPay(s.id); const netDebt = (from || to) ? ((datedDeliveredTotals.get(s.id) ?? 0) + (adjDated.get(s.id) ?? 0) - pay.total) : ((allOrderTotals.get(s.id) ?? 0) + (adjNet.get(s.id) ?? 0) - pay.total); return (
             <TableRow key={s.id}><TableCell className="whitespace-nowrap font-medium"><Link to="/tedarikci-cari/$id" params={{ id: s.id }} className="text-primary hover:underline">{s.name}</Link></TableCell><TableCell className="whitespace-nowrap">{s.contact_name}</TableCell><TableCell className="whitespace-nowrap">{s.phone}</TableCell>
               <TableCell className="whitespace-nowrap text-right tabular-nums">{money(supplierOrderTotals.get(s.id) ?? 0)}</TableCell>
               <TableCell className="whitespace-nowrap text-right tabular-nums">{money(pay.total)}</TableCell>
