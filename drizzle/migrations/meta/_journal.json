@@ -239,6 +239,13 @@
       "when": 1795698436451,
       "tag": "0033_set_payment_entry_date",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1795936698379,
+      "tag": "0034_allow_update_delete_supplier_adjustments",
+      "breakpoints": true
     }
   ]
 }
