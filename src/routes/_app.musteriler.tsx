@@ -74,9 +74,9 @@ function Customers() {
   });
   const groupName = (id: string | null) => groups.data?.find((g) => g.id === id)?.name ?? "—";
   const term = q.trim().toLocaleLowerCase("tr");
-  const rows = (list.data ?? []).filter((c) =>
+  const codeMap = new Map([...(list.data ?? [])].sort((a,b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()).map((x,i) => [x.id, "120.01." + String(i+1).padStart(3,"0")])); const nextCode = "120.01." + String((list.data ?? []).length + 1).padStart(3, "0"); const rows = (list.data ?? []).filter((c) =>
     (activity === "all" || c.active === (activity === "active")) && (group === "all" || c.group_id === group) &&
-    (!term || c.full_name.toLocaleLowerCase("tr").includes(term) || (c.phone ?? "").includes(term)));
+    (!term || (codeMap.get(c.id) ?? "").includes(term) || c.full_name.toLocaleLowerCase("tr").includes(term) || (c.phone ?? "").includes(term)));
 
   function openNew() { setForm(empty); setOpen(true); }
   const visibleIds = new Set(rows.map(c => c.id));
@@ -130,17 +130,17 @@ function Customers() {
       <div className="min-w-0 rounded-lg border bg-card">
         <Table fit className="table-auto">
           <TableHeader className="[&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:whitespace-nowrap [&_th]:bg-card"><TableRow>
-            <TableHead>Ad Soyad</TableHead><TableHead>Telefon</TableHead><TableHead className="hidden md:table-cell">Şehir</TableHead>
+            <TableHead>Hesap Kodu</TableHead><TableHead>Ad Soyad</TableHead><TableHead>Telefon</TableHead><TableHead className="hidden md:table-cell">Şehir</TableHead>
             <TableHead className="hidden md:table-cell">Grup</TableHead><TableHead className="text-right">Bekleyen</TableHead><TableHead className="text-right">Ödeme</TableHead>
             <TableHead className="text-right">Nakit</TableHead><TableHead className="text-right">Kart</TableHead><TableHead className="text-right">Havale</TableHead>
             <TableHead className="text-right">Bakiye</TableHead>
             <TableHead className="hidden lg:table-cell">Kayıt</TableHead>
           </TableRow></TableHeader>
           <TableBody>
-            {rows.length === 0 && <TableRow><TableCell colSpan={11} className="py-10 text-center text-muted-foreground">{list.isLoading ? "Yükleniyor…" : "Kayıt bulunamadı."}</TableCell></TableRow>}
+            {rows.length === 0 && <TableRow><TableCell colSpan={12} className="py-10 text-center text-muted-foreground">{list.isLoading ? "Yükleniyor…" : "Kayıt bulunamadı."}</TableCell></TableRow>}
             {rows.map((c) => { const pay = customerPay(c.id); return (
               <TableRow key={c.id}>
-                <TableCell className="whitespace-nowrap font-medium"><Link to="/cari/$id" params={{ id: c.id }} className="hover:underline">{c.full_name}</Link></TableCell>
+                <TableCell className="whitespace-nowrap font-mono text-xs text-muted-foreground">{codeMap.get(c.id)}</TableCell><TableCell className="whitespace-nowrap font-medium"><Link to="/cari/$id" params={{ id: c.id }} className="hover:underline">{c.full_name}</Link></TableCell>
                 <TableCell className="whitespace-nowrap">{c.phone}</TableCell>
                 <TableCell className="hidden whitespace-nowrap md:table-cell">{c.city}</TableCell>
                 <TableCell className="hidden whitespace-nowrap md:table-cell">{groupName(c.group_id)}</TableCell>
@@ -159,7 +159,7 @@ function Customers() {
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
-          <DialogHeader><DialogTitle>Yeni müşteri</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>Yeni müşteri ({nextCode})</DialogTitle></DialogHeader>
           <form id="cf" className="grid gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
             <div className="space-y-2 sm:col-span-2"><Label>Ad Soyad *</Label><Input required {...f("full_name")} /></div>
             <div className="space-y-2"><Label>Telefon</Label><Input {...f("phone")} /></div>
