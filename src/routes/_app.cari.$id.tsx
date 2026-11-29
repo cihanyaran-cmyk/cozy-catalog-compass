@@ -1,3 +1,4 @@
+import { StandardFinanceButton } from "@/components/app/StandardFinanceModal";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -93,7 +94,7 @@ function Statement() {
     <div className="mx-auto max-w-4xl space-y-6">
       <div className="flex items-center justify-between print:hidden">
         <Link to="/musteriler" className="text-sm text-muted-foreground hover:text-foreground">← Müşteriler</Link>
-        <Button variant="outline" onClick={() => window.print()}><Printer />Ekstre yazdır</Button>
+        <div className="flex items-center gap-2">{canEdit && <StandardFinanceButton defaultCustomerId={id} />}<Button variant="outline" onClick={() => window.print()}><Printer />Ekstre yazdır</Button></div>
       </div>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div><div className="flex flex-wrap items-center gap-2"><h1 className="font-display text-3xl font-semibold">{cu.full_name}</h1>
