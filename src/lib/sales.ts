@@ -13,7 +13,7 @@ export function saleTotals(items: DraftItem[], discount: number, shipping: numbe
 
 export const DOC_LABELS: Record<string, string> = { quote: "Teklif", order: "Sipariş", sale: "Satış" };
 
-const LEDGER_DOCUMENT = /^Müşteri belgesi (#\d+)$/;
+const LEDGER_DOCUMENT = /^Müşteri siparişi (#\d+)$/;
 const DOCUMENT_CORRECTION = /^Belge düzeltmesi #\d+/;
 
 /** Belge revizyonunun cariye yazdığı ara satır. Ekstrede ayrı gösterilmez. */
@@ -52,7 +52,7 @@ export function statementLines<T extends StatementLine>(lines: readonly T[]) {
   return out;
 }
 
-/** Cari satırındaki genel “Müşteri belgesi #no” metnini belgenin güncel türüne çevirir. */
+/** Cari satırındaki genel “Müşteri siparişi #no” metnini belgenin güncel türüne çevirir. */
 export function ledgerDocumentLabel(description: string, docType: string | null | undefined) {
   const match = description.match(LEDGER_DOCUMENT);
   const phrase = docType === "quote" ? "Teklif" : docType === "sale" ? "Satış" : docType === "order" ? "Müşteri siparişi" : null;
