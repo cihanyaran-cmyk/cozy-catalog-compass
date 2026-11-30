@@ -1,3 +1,4 @@
+import { WarehousePurchaseCard } from "@/components/app/WarehousePurchaseCard";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -82,6 +83,7 @@ function Stock() {
   return (
     <div>
       <PageHeader title="Depo & Stok" description={`Stok değeri (alış): ${formatTL(totalValue)}`} />
+      <WarehousePurchaseCard />
       {low.length > 0 && (
         <div className="mb-4 flex items-start gap-3 rounded-lg border border-warning/50 bg-warning/10 p-4 text-sm">
           <AlertTriangle className="mt-0.5 h-4 w-4 text-warning" />
