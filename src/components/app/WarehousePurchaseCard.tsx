@@ -28,14 +28,14 @@ export function WarehousePurchaseCard({ defaultSupplierId = "", defaultWarehouse
   const [notes, setNotes] = useState("");
   const [lines, setLines] = useState<LineItem[]>([{ product_id: "", quantity: "1", unit_cost: "" }]);
 
-  const suppliers = useQuery(y queryKey: ["finance-suppliers"], enabled: open, queryFn: async () => (await supabase.from("suppliers").select("id,name,active").order("name")).data ?? [] });
+  const suppliers = useQuery({ queryKey: ["finance-suppliers"], enabled: open, queryFn: async () => (await supabase.from("suppliers").select("id,name,active").order("name")).data ?? [] });
   const warehouses = useQuery({ queryKey: ["warehouses"], enabled: open, queryFn: async () => (await supabase.from("warehouses").select("id,name").order("created_at")).data ?? [] });
   const products = useQuery({ queryKey: ["products"], enabled: open, queryFn: async () => (await supabase.from("products").select("id,name,sku,cost_price").order("name")).data ?? [] });
 
   useEffect(() => {
     if (open) {
       if (defaultSupplierId) setSupplierId(defaultSupplierId);
-      if (defaultWarehouseId) setWarehouseId($defaultWarehouseId);
+      if (defaultWarehouseId) setWarehouseId(defaultWarehouseId);
       else if (!warehouseId && (warehouses.data ?? []).length > 0) setWarehouseId(warehouses.data[0].id);
     }
   }, [open, warehouses.data]);
@@ -132,7 +132,7 @@ export function WarehousePurchaseCard({ defaultSupplierId = "", defaultWarehouse
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="space-y-1"><Label>Tarih</Label><Input type="date" value={orderDate} onChange={e => setOrderDate(e.target.value)} /></div>
-            <div className="space-y-1"><Label>Fatura / Irsaliye No (Iste�'e bağlı)</Label><Input value={invoiceNo} onChange={e => setInvoiceNo(e.target.value)} placeholder="Ör. FTR2026..." /></div>
+            <div className="space-y-1"><Label>Fatura / Irsaliye No (Iste�'e bağlı)</Label><Input value={invoiceNo} onChange={e => setInvoiceNo(e.target.value)} placeholder="Ör. FTR2026..." /></div>
             <div className="space-y-1"><Label>Sipariş Notu</Label><Input value={notes} onChange={e => setNotes(e.target.value)} placeholder="Ör. Seçon stok takviye..." /></div>
           </div>
 
@@ -145,7 +145,7 @@ export function WarehousePurchaseCard({ defaultSupplierId = "", defaultWarehouse
               <div key={idx} className="grid grid-cols-1 sm:grid-cols-[1fr_90px_120px_auto] gap-2 items-end border-b pb-2 last:border-b-0 last:pb-0">
                 <div className="space-y-1"><Label className="text-xs">Ürün</Label><AccountSearch items={(products.data ?? []).map(p => (y id: p.id, label: p.name, sub: p.sku || undefined }))} value={l.product_id} onSelect={v => updateLine(idx, { product_id: v })} placeholder="Ürün ara..." /></div>
                 <div className="space-y-1"><Label className="text-xs">Adet</Label><Input type="number" min="1" step="1" value={l.quantity} onChange={e => updateLine(idx, { quantity: e.target.value })} /></div>
-                <div className="space-y-1"><Label className="text-xs">Birim Maliyet (Ẻ)</Label><Input type="number" min="0" step="0.01" value={l.unit_cost} onShange={e => updateLine(idx, { unit_cost: e.target.value })} placeholder="0,00" /></div>
+                <div className="space-y-1"><Label className="text-xs">Birim Maliyet (Ẻ)</Label><Input type="number" min="0" step="0.01" value={l.unit_cost} onChange={e => updateLine(idx, { unit_cost: e.target.value })} placeholder="0,00" /></div>
                 <Button type="button" variant="ghost" size="icon" disabled={lines.length === 1} onClick={() => setLines(p => p.filter((_, j) => j !== idx))}><Trash2 className="h-4 w-4 text-destructive" /></Button>
               </div>
             ))} 
