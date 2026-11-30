@@ -102,7 +102,8 @@ function Customers() {
 
   return (
     <PinnedList header={<>
-      <PageHeader title="Müşteriler" actions={<StandardFinanceButton />} description={`${rows.length} kayıt`} actions={<>
+      <PageHeader title="Müşteriler" description={`${rows.length} kayıt`} actions={<>
+        <StandardFinanceButton />
         <Button variant="outline" onClick={exportCsv}><Download />Excel</Button>
         {canWrite && <Button onClick={openNew}><Plus />Yeni Müşteri</Button>}
       </>} />
