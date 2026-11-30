@@ -61,7 +61,7 @@ export function WarehousePurchaseCard({ defaultSupplierId = "", defaultWarehouse
     const validLines = lines.filter(l => l.product_id && Number(l.quantity) > 0);
     if (!validLines.length) { toast.error("En az 1 ürün ve adet girin."); return; }
     setBusy(true);
-    const isoDate = new Date((orderDate || today()) + "T12:00:00+03:00").toISOString();
+    const isoDate = new Date((orderDate || today())}+ "T12:00:00+03:00").toISOString();
     try {
       const noteText = "Depo Stoku" + (notes.trim() ? ": " + notes.trim() : "");
       const { data: po, error } = await supabase.from("purchase_orders").insert({
@@ -77,12 +77,12 @@ export function WarehousePurchaseCard({ defaultSupplierId = "", defaultWarehouse
       if (error || !po) throw error || new Error("Sipariş oluşturulamadı.");
 
       const { insert: itemsError } = await supabase.from("purchase_items").insert(
-        validLines.map(l => {
+        validLines.map(l => ({
           purchase_id: po.id,
           product_id: l.product_id,
           quantity: Number(l.quantity),
           unit_cost: Number(l.unit_cost) || 0
-        })
+        }))
       );
       if (itemsError) throw itemsError;
 
@@ -143,7 +143,7 @@ export function WarehousePurchaseCard({ defaultSupplierId = "", defaultWarehouse
             </div>
             {lines.map((l, idx) => (
               <div key={idx} className="grid grid-cols-1 sm:grid-cols-[1fr_90px_120px_auto] gap-2 items-end border-b pb-2 last:border-b-0 last:pb-0">
-                <div className="space-y-1"><Label className="text-xs">Ürün</Label><AccountSearch items={(products.data ?? []).map(p => (y id: p.id, label: p.name, sub: p.sku || undefined }))} value={l.product_id} onSelect={v => updateLine(idx, { product_id: v })} placeholder="Ürün ara..." /></div>
+                <div className="space-y-1"><Label className="text-xs">Ürün</Label><AccountSearch items={(products.data ?? []).map(p => ({ id: p.id, label: p.name, sub: p.sku || undefined }))} value={l.product_id} onSelect={v => updateLine(idx, { product_id: v })} placeholder="Ürün ara..." /></div>
                 <div className="space-y-1"><Label className="text-xs">Adet</Label><Input type="number" min="1" step="1" value={l.quantity} onChange={e => updateLine(idx, { quantity: e.target.value })} /></div>
                 <div className="space-y-1"><Label className="text-xs">Birim Maliyet (Ẻ)</Label><Input type="number" min="0" step="0.01" value={l.unit_cost} onChange={e => updateLine(idx, { unit_cost: e.target.value })} placeholder="0,00" /></div>
                 <Button type="button" variant="ghost" size="icon" disabled={lines.length === 1} onClick={() => setLines(p => p.filter((_, j) => j !== idx))}><Trash2 className="h-4 w-4 text-destructive" /></Button>
