@@ -1,4 +1,3 @@
-import { WarehousePurchaseCard } from "@/components/app/WarehousePurchaseCard";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -40,7 +39,7 @@ function Stock() {
   const [wh, setWh] = useState("all");
   const [mv, setMv] = useState({ product_id: "", warehouse_id: "", movement_type: "in", quantity: "1", note: "" });
   const [tr, setTr] = useState({ product_id: "", from: "", to: "", quantity: "1", note: "" });
-  const [newWh, setNewWh] = useState("");
+  const [newWh, setNewWh] = useState("");const [po, setPo] = useState({ supplier_id: "", warehouse_id: "", product_id: "", quantity: "1", unit_cost: "", note: "" });const supps = useQuery({ queryKey: ["suppliers-po"], queryFn: async () => (await supabase.from("suppliers").select("id,name").eq("active", true).order("name")).data ?? [] });async function addDepoPo(now: boolean) { if (!po.supplier_id || !po.warehouse_id || !po.product_id || !(Number(po.quantity) > 0)) { toast.error("Tedarikçi, depo, ürün ve adet seçin."); return; } const tot = Number(po.quantity) * (Number(po.unit_cost) || 0); const { data: ord, error } = await supabase.from("purchase_orders").insert({ supplier_id: po.supplier_id, warehouse_id: po.warehouse_id, total: tot, notes: "Depo Stoku" + (po.note ? ": " + po.note : ""), status: "ordered" }).select("id,doc_no").single(); if (error || !ord) { toast.error(error?.message || "Hata"); return; } await supabase.from("purchase_items").insert({ purchase_id: ord.id, product_id: po.product_id, quantity: Number(po.quantity), unit_cost: Number(po.unit_cost) || 0 }); if (now) { const r = await supabase.rpc("receive_purchase", { _id: ord.id, _invoice: "" }); if (r.error) { toast.error(r.error.message); return; } toast.success("Satınalma #" + ord.doc_no + " depoya alındı!"); } else toast.success("Sipariş #" + ord.doc_no + " oluşturuldu!"); setPo({ ...po, product_id: "", quantity: "1", unit_cost: "", note: "" }); await qc.invalidateQueries(); }
 
   const whs = useQuery({ queryKey: ["warehouses"], queryFn: async () => (await supabase.from("warehouses").select("*").order("created_at")).data ?? [] });
   const products = useQuery({ queryKey: ["products"], queryFn: async () => (await supabase.from("products").select("*").order("name")).data ?? [] });
@@ -83,7 +82,7 @@ function Stock() {
   return (
     <div>
       <PageHeader title="Depo & Stok" description={`Stok değeri (alış): ${formatTL(totalValue)}`} />
-      <WarehousePurchaseCard />
+      {canMove && (<div className="mb-4 rounded-lg border bg-card p-4 space-y-3"><div className="font-semibold">Depo İçin Sipariş & Satınalma (Müşteri Siparişi Olmadan)</div><div className="grid grid-cols-1 sm:grid-cols-6 gap-2"><Sel value={po.supplier_id} onChange={v => setPo({ ...po, supplier_id: v })} items={(supps.data ?? []).map(s => ({ id: s.id, label: s.name }))} placeholder="Tedarikçi" /><Sel value={po.warehouse_id} onChange={v => setPo({ ...po, warehouse_id: v })} items={(whs.data ?? []).map(w => ({ id: w.id, label: w.name }))} placeholder="Depo" /><Sel value={po.product_id} onChange={v => { const pr = (products.data ?? []).find(x => x.id === v); setPo({ ...po, product_id: v, unit_cost: pr?.cost_price ? String(pr.cost_price) : po.unit_cost }); }} items={(products.data ?? []).map(p => ({ id: p.id, label: p.name }))} placeholder="Ürün" /><Input type="number" min="1" placeholder="Adet" value={po.quantity} onChange={e => setPo({ ...po, quantity: e.target.value })} /><Input type="number" min="0" step="0.01" placeholder="Birim ₺" value={po.unit_cost} onChange={e => setPo({ ...po, unit_cost: e.target.value })} /><Input placeholder="Not" value={po.note} onChange={e => setPo({ ...po, note: e.target.value })} /></div><div className="flex gap-2 justify-end"><Button type="button" variant="outline" size="sm" onClick={() => addDepoPo(false)}>Sipariş Oluştur</Button><Button type="button" size="sm" onClick={() => addDepoPo(true)}>Satınal & Depoya Al</Button></div></div>)}
       {low.length > 0 && (
         <div className="mb-4 flex items-start gap-3 rounded-lg border border-warning/50 bg-warning/10 p-4 text-sm">
           <AlertTriangle className="mt-0.5 h-4 w-4 text-warning" />
