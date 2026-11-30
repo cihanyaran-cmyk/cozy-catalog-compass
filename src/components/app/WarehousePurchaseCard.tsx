@@ -61,7 +61,7 @@ export function WarehousePurchaseCard({ defaultSupplierId = "", defaultWarehouse
     const validLines = lines.filter(l => l.product_id && Number(l.quantity) > 0);
     if (!validLines.length) { toast.error("En az 1 ürün ve adet girin."); return; }
     setBusy(true);
-    const isoDate = new Date((orderDate || today())}+ "T12:00:00+03:00").toISOString();
+    const isoDate = new Date((orderDate || today()) + "T12:00:00+03:00").toISOString();
     try {
       const noteText = "Depo Stoku" + (notes.trim() ? ": " + notes.trim() : "");
       const { data: po, error } = await supabase.from("purchase_orders").insert({
