@@ -19,7 +19,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 type Movement = Tables<"cash_movements">;
-const emptyForm = { mode: "cash", account_id: "", direction: "out", category: "Diğer", amount: "", description: "", supplier_id: "none", customer_id: "none", source_key: "", target_key: "", party_kind: "customer", party_id: "", due_date: "", document_no: "", date: new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Istanbul" }) };
+const emptyForm = { mode: "cash", account_id: "", direction: "out", category: "Diğer", amount: "", description: "", supplier_id: "none", customer_id: "none", source_key: "", target_key: "", source_kind: "cash", source_id: "", target_kind: "cash", target_id: "", party_kind: "customer", party_id: "", due_date: "", document_no: "", date: new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Istanbul" }) };
 const sections = [{ key: "bank", label: "Banka", icon: Landmark }, { key: "cash", label: "Kasa", icon: Wallet }, { key: "instruments", label: "Çek / Senet", icon: FileText }, { key: "in", label: "Girenler", icon: ArrowDownLeft }, { key: "out", label: "Çıkanlar", icon: ArrowUpRight }];
 
 export function CashWorkspace() {
@@ -39,6 +39,7 @@ export function CashWorkspace() {
     const { data, error } = await supabase.from("cash_accounts").select("*").order("name");
     if (error) throw error; return data ?? [];
   } });
+  const transfers = useQuery({ queryKey: ["finance_transfers", "workspace"], queryFn: async () => (await supabase.from("finance_transfers").select("id,source_kind,source_id,target_kind,target_id,amount,description,created_at").is("cancelled_at", null).order("created_at", { ascending: false }).limit(1000)).data ?? [] });
   const customers = useQuery({ queryKey: ["finance-customers"], queryFn: async () => (await supabase.from("customers").select("id,full_name,balance,active").order("full_name")).data ?? [] });
   const suppliers = useQuery({ queryKey: ["finance-suppliers"], queryFn: async () => {
     const { data, error } = await supabase.from("suppliers").select("id,name,active").order("name");
@@ -96,7 +97,7 @@ export function CashWorkspace() {
         if (!form.source_id || !form.target_id || (form.source_kind === form.target_kind && form.source_id === form.target_id) || !validCashAmount(Number(form.amount))) { toast.error("Kimden, Kime ve geçerli tutar girin."); return; }
         setBusy(true);
         try {
-          const cRes = await supabase.rpc("revise_transfer", { _id: editTrId, _amount: Number(editing.amount), _description: editing.description ?? "Virman", _cancel: true });
+          const cRes = await supabase.rpc("revise_transfer", { _id: editTrId, _amount: Number(editing!.amount), _description: editing!.description ?? "Virman", _cancel: true });
           if (cRes.error) throw cRes.error;
           const nRes = await supabase.rpc("post_finance_transfer", { _source_kind: form.source_kind, _source_id: form.source_id, _target_kind: form.target_kind, _target_id: form.target_id, _amount: Number(form.amount), _description: form.description.trim() || "Virman" });
           if (nRes.error) throw nRes.error;
@@ -105,7 +106,7 @@ export function CashWorkspace() {
         } catch (err) { toast.error(err instanceof Error ? err.message : "Virman güncellenemedi."); } finally { setBusy(false); }
         return;
       } const src = virmanAccounts.find(x => x.key === form.source_key); const dst = virmanAccounts.find(x => x.key === form.target_key); if (!src || !dst || src.key === dst.key || !validCashAmount(Number(form.amount)) ) { toast.error("Kaynak, hedef, tutar ve en az 3 karakter açıklama girin."); return; } setBusy(true); try { const r = await supabase.rpc("post_finance_transfer", { _source_kind: src.kind, _source_id: src.id, _target_kind: dst.kind, _target_id: dst.id, _amount: Number(form.amount), _description: form.description.trim() || "Virman" }); if (r.error) throw r.error; if (r.data && form.date && form.date !== new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Istanbul" })) await supabase.rpc("set_transfer_date", { _id: r.data, _date: form.date }); toast.success("Virman kaydedildi; hesaplar güncellendi"); setOpen(false); await qc.invalidateQueries(); } catch (err) { toast.error(err instanceof Error ? err.message : "Virman kaydedilemedi."); } finally { setBusy(false); } return; }
-    if (!editing && (form.mode === "debit_note" || form.mode === "credit_note")) { if (!form.party_id || !validCashAmount(Number(form.amount)) ) { toast.error("Cari ve geçerli tutar girin."); return; } setBusy(true); try { const isIncrease = form.mode === "debit_note"; const tbl = form.party_kind === "customer" ? "customer_balance_adjustments" : "supplier_balance_adjustments"; const col = form.party_kind === "customer" ? "customer_id" : "supplier_id"; const { error } = await supabase.from(tbl).insert({ [col]: form.party_id, direction: isIncrease ? "increase" : "decrease", amount: Number(form.amount), description: (isIncrease ? "Borç Dekontu: " : "Alacak Dekontu: ") + form.description.trim() }); if (error) throw error; toast.success(isIncrease ? "Borç dekontu işlendi" : "Alacak dekontu işlendi"); setOpen(false); await qc.invalidateQueries(); } catch (err) { toast.error(err instanceof Error ? err.message : "Dekont kaydedilemedi."); } finally { setBusy(false); } return; }
+    if (!editing && (form.mode === "debit_note" || form.mode === "credit_note")) { if (!form.party_id || !validCashAmount(Number(form.amount)) ) { toast.error("Cari ve geçerli tutar girin."); return; } setBusy(true); try { const isIncrease = form.mode === "debit_note"; const tbl = form.party_kind === "customer" ? "customer_balance_adjustments" : "supplier_balance_adjustments"; const col = form.party_kind === "customer" ? "customer_id" : "supplier_id"; const { error } = await (supabase.from as any)(tbl).insert({ [col]: form.party_id, direction: isIncrease ? "increase" : "decrease", amount: Number(form.amount), description: (isIncrease ? "Borç Dekontu: " : "Alacak Dekontu: ") + form.description.trim() }); if (error) throw error; toast.success(isIncrease ? "Borç dekontu işlendi" : "Alacak dekontu işlendi"); setOpen(false); await qc.invalidateQueries(); } catch (err) { toast.error(err instanceof Error ? err.message : "Dekont kaydedilemedi."); } finally { setBusy(false); } return; }
     if (!editing && form.mode === "virman") {
       if (!form.source_id || !form.target_id || (form.source_kind === form.target_kind && form.source_id === form.target_id) || !validCashAmount(Number(form.amount)) || form.description.trim().length < 3) { toast.error("Kimden, Kime ve geçerli tutar girin."); return; }
       setBusy(true);
@@ -124,7 +125,7 @@ export function CashWorkspace() {
         const isInc = form.mode === "debit_note";
         const tbl = form.party_kind === "customer" ? "customer_balance_adjustments" : "supplier_balance_adjustments";
         const col = form.party_kind === "customer" ? "customer_id" : "supplier_id";
-        const { error } = await supabase.from(tbl).insert({ [col]: form.party_id, direction: isInc ? "increase" : "decrease", amount: Number(form.amount), description: (isInc ? "Borç Dekontu" : "Alacak Dekontu") + (form.description.trim() ? ": " + form.description.trim() : "") });
+        const { error } = await (supabase.from as any)(tbl).insert({ [col]: form.party_id, direction: isInc ? "increase" : "decrease", amount: Number(form.amount), description: (isInc ? "Borç Dekontu" : "Alacak Dekontu") + (form.description.trim() ? ": " + form.description.trim() : "") });
         if (error) throw error;
         toast.success(isInc ? "Borç dekontu işlendi" : "Alacak dekontu işlendi"); setOpen(false); await qc.invalidateQueries();
       } catch (err) { toast.error(err instanceof Error ? err.message : "Dekont kaydedilemedi."); } finally { setBusy(false); }

@@ -81,7 +81,7 @@ function Suppliers() {
   const adjNet = new Map<string, number>(); const adjDated = new Map<string, number>(); for (const a of adjustments.data ?? []) { if (!a.supplier_id || (a.description ?? "").includes("Virman") || (a.description ?? "").startsWith("Belge düzeltmesi")) continue; const d = a.direction === "increase" ? Number(a.amount) : -Number(a.amount); adjNet.set(a.supplier_id, (adjNet.get(a.supplier_id) ?? 0) + d); if (inDayRange(a.created_at, from, to)) adjDated.set(a.supplier_id, (adjDated.get(a.supplier_id) ?? 0) + d); } const supplierPay = (id: string): MethodTotals => collections.byCustomer.get(id) ?? { cash: 0, card: 0, transfer: 0, total: 0 };
   return (
     <PinnedList header={<>
-      <PageHeader title="Tedarikçiler" actions={<StandardFinanceButton />} description={`${rows.length} tedarikçi`} actions={canWrite && <Button onClick={() => { setForm(empty); setOpen(true); }}><Plus />Yeni Tedarikçi</Button>} />
+      <PageHeader title="Tedarikçiler" description={`${rows.length} tedarikçi`} actions={<><StandardFinanceButton />{canWrite && <Button onClick={() => { setForm(empty); setOpen(true); }}><Plus />Yeni Tedarikçi</Button>}</>} />
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <StatusSelect value={activity} onValueChange={setActivity}><StatusTrigger className="w-40"><StatusValue /></StatusTrigger><StatusContent><StatusItem value="active">Aktif cariler</StatusItem><StatusItem value="passive">Pasif cariler</StatusItem><StatusItem value="all">Tüm cariler</StatusItem></StatusContent></StatusSelect>
         <SupplierOrderFilter value={orderFilter} onChange={setOrderFilter} />

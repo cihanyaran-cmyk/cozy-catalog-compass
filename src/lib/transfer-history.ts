@@ -1,4 +1,4 @@
-export type EditableTransfer = { id: string; amount: number; description: string; cancelled_at: string | null; created_at?: string };
+export type EditableTransfer = { id: string; amount: number; description: string; cancelled_at: string | null; created_at?: string; source_kind?: string; source_id?: string; target_kind?: string; target_id?: string };
 const uuidRe = /Virman ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i;
 export function transferForEntry(transfers: EditableTransfer[], description: string | null) {
   const text = description ?? "";
