@@ -128,7 +128,7 @@ export function WarehousePurchaseCard({ defaultSupplierId = "", defaultWarehouse
         <div className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1"><Label>Tedarikçi</Label><AccountSearch disabled={Boolean(defaultSupplierId)} items={(suppliers.data ?? []).map(s => ({ id: s.id, label: s.name, sub: s.active ? undefined : "Pasif" }))} value={supplierId} onSelect={setSupplierId} placeholder="Tedariaçi ara..." /></div>
-            <div className="space-y-1"><Label>Hedef Depo</Label><Select value={warehouseId} onValueChange={setWarehouseId}><SelectTrigger><SelectValue placeholder="Depo seçin..." /></SelectTrigger><SelectContent>{(warehouses.data ?? []).map(w => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)</SelectContent></Select></div>
+            <div className="space-y-1"><Label>Hedef Depo</Label><Select value={warehouseId} onValueChange={setWarehouseId}><SelectTrigger><SelectValue placeholder="Depo seçin..." /></SelectTrigger><SelectContent>{(warehouses.data ?? []).map(w => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}</SelectContent></Select></div>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="space-y-1"><Label>Tarih</Label><Input type="date" value={orderDate} onChange={e => setOrderDate(e.target.value)} /></div>
@@ -138,17 +138,17 @@ export function WarehousePurchaseCard({ defaultSupplierId = "", defaultWarehouse
 
           <div className="space-y-2 rounded-md border p-3">
             <div className="flex items-center justify-between">
-              <Span className="text-sm font-semibold">Ürün Kalemleri</Span>
+              <span className="text-sm font-semibold">Ürün Kalemleri</span>
               <Button type="button" size="sm" variant="outline" onClick={() => setLines(p => [...p, { product_id: "", quantity: "1", unit_cost: "" }])}><Plus />Satır Ekle</Button>
             </div>
             {lines.map((l, idx) => (
               <div key={idx} className="grid grid-cols-1 sm:grid-cols-[1fr_90px_120px_auto] gap-2 items-end border-b pb-2 last:border-b-0 last:pb-0">
                 <div className="space-y-1"><Label className="text-xs">Ürün</Label><AccountSearch items={(products.data ?? []).map(p => ({ id: p.id, label: p.name, sub: p.sku || undefined }))} value={l.product_id} onSelect={v => updateLine(idx, { product_id: v })} placeholder="Ürün ara..." /></div>
                 <div className="space-y-1"><Label className="text-xs">Adet</Label><Input type="number" min="1" step="1" value={l.quantity} onChange={e => updateLine(idx, { quantity: e.target.value })} /></div>
-                <div className="space-y-1"><Label className="text-xs">Birim Maliyet (Ẻ)</Label><Input type="number" min="0" step="0.01" value={l.unit_cost} onChange={e => updateLine(idx, { unit_cost: e.target.value })} placeholder="0,00" /></div>
+                <div className="space-y-1"><Label className="text-xs">Birim Maliyet (₺)</Label><Input type="number" min="0" step="0.01" value={l.unit_cost} onChange={e => updateLine(idx, { unit_cost: e.target.value })} placeholder="0,00" /></div>
                 <Button type="button" variant="ghost" size="icon" disabled={lines.length === 1} onClick={() => setLines(p => p.filter((_, j) => j !== idx))}><Trash2 className="h-4 w-4 text-destructive" /></Button>
               </div>
-            ))} 
+            ))} 
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
