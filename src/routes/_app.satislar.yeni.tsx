@@ -46,6 +46,7 @@ export function SaleEditor({ editId, onSaved, onCancel }: { editId?: string; onS
   const [editDraft, setEditDraft] = useState<SaleDraft | null>(null);
   const [locked, setLocked] = useState<Record<string, number>>({});
   const [docNo, setDocNo] = useState("");
+  const [docDate, setDocDate] = useState("");
   const [paidBefore, setPaidBefore] = useState(0);
   const [editNames, setEditNames] = useState<Record<string, string>>({});
   useEffect(() => {
@@ -56,7 +57,7 @@ export function SaleEditor({ editId, onSaved, onCancel }: { editId?: string; onS
         supabase.from("sale_items").select("*, products(name)").eq("sale_id", edit),
       ]);
       if (!s) { toast.error("Belge bulunamadı"); return; }
-      setPaidBefore(Number(s.paid ?? 0)); setDocNo(String((s as Record<string, unknown>)["doc_no"] ?? ""));
+      setPaidBefore(Number(s.paid ?? 0)); setDocNo(String((s as Record<string, unknown>)["doc_no"] ?? "")); setDocDate(s.created_at ? new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul" }).format(new Date(s.created_at)) : "");
       const lk: Record<string, number> = {};
       (its ?? []).forEach((i) => { lk[i.id] = Math.max(Number(i.delivered_qty ?? 0), Number((i as Record<string, unknown>)["shipped_qty"] ?? 0)); });
       setLocked(lk);
@@ -111,7 +112,7 @@ export function SaleEditor({ editId, onSaved, onCancel }: { editId?: string; onS
       _items: items.map((i) => ({ ...i, description: i.description ?? "" })),
       _payments: pays.filter(p => Number(p.amount) > 0).map(p => ({ method: p.method, amount: Number(p.amount) })) });
     setBusy(false);
-    if (error) { toast.error(error.message); return; }
+    if (error) { toast.error(error.message); return; } if (edit && docDate) { const isoDoc = new Date(docDate + "T12:00:00+03:00").toISOString(); await supabase.from("sales").update({ created_at: isoDoc }).eq("id", edit); await supabase.from("customer_ledger").update({ created_at: isoDoc }).eq("sale_id", edit); const { data: prodList } = await supabase.from("production_orders").select("id").eq("sale_id", edit); for (const pr of prodList ?? []) { const { data: poList } = await supabase.from("purchase_orders").select("id,supplier_id,received_at,created_at").eq("production_order_id", pr.id); for (const po of poList ?? []) { const poPatch: any = { created_at: isoDoc }; if (po.received_at) poPatch.received_at = isoDoc; await supabase.from("purchase_orders").update(poPatch).eq("id", po.id); await supabase.from("supplier_balance_adjustments").insert({ supplier_id: po.supplier_id, direction: "increase", amount: 0.01, description: "[PO_DATE:" + po.id + ":" + docDate + "]", created_at: isoDoc } as any); await supabase.from("supplier_balance_adjustments").insert({ supplier_id: po.supplier_id, direction: "decrease", amount: 0.01, description: "[PO_DATE_BAL:" + po.id + "]" } as any); } } }
     toast.success("Belge güncellendi; stok, tedarik ve cari düzeltildi");
     if (onSaved && edit) onSaved(edit); else nav({ to: "/satislar/$id", params: { id: edit! } });
   }
@@ -153,7 +154,7 @@ export function SaleEditor({ editId, onSaved, onCancel }: { editId?: string; onS
             <div className="space-y-2"><Label>Çıkış deposu</Label>
               <Select value={wh} onValueChange={setWarehouse} disabled={Boolean(edit)}><SelectTrigger><SelectValue placeholder="Depo" /></SelectTrigger>
                 <SelectContent>{whs.data?.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}</SelectContent></Select></div>
-            <div className="space-y-2"><Label>Teslim tarihi</Label><Input type="date" value={delivery} onChange={(e) => setDelivery(e.target.value)} /></div>
+            {Boolean(edit) && <div className="space-y-2"><Label>Belge / Sipariş Tarihi</Label><Input type="date" value={docDate} onChange={(e) => setDocDate(e.target.value)} /></div>}<div className="space-y-2"><Label>Teslim tarihi</Label><Input type="date" value={delivery} onChange={(e) => setDelivery(e.target.value)} /></div>
             <div className="space-y-2"><Label>Vade tarihi</Label><Input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></div>
             <div className="flex flex-wrap gap-4 sm:col-span-3"><label className="flex items-center gap-2 text-sm"><Switch checked={customerApproval} onCheckedChange={setCustomerApproval} disabled={Boolean(edit)} aria-label="Müşteri onayı alınsın" />Müşteri onayı {customerApproval ? "alınsın" : "alınmasın"}</label><label className="flex items-center gap-2 text-sm"><Switch checked={supplierApproval} onCheckedChange={setSupplierApproval} aria-label="Tedarikçi onayı alınsın" />Tedarikçi onayı {supplierApproval ? "alınsın" : "alınmasın"}</label><label className="flex items-center gap-2 text-sm"><Switch checked={manualProcurement} onCheckedChange={setManualProcurement} aria-label="Tedarikçi siparişlerini tek tek onayla" />Tedarikçi siparişleri {manualProcurement ? "tek tek onaylansın" : "otomatik açılsın"}</label></div>
              <label className="flex items-center gap-2 text-sm sm:col-span-3"><Checkbox checked={assembly_required} onCheckedChange={(v) => setAsmReq(v === true)} />Montaj / kurulum gerekli</label>
