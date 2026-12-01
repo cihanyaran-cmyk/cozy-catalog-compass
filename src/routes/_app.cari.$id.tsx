@@ -136,7 +136,7 @@ function Statement() {
         <div className="divide-y rounded-lg border bg-card text-sm">
           {visibleSales.length === 0 && <p className="p-4 text-muted-foreground">Belge yok.</p>}
           {visibleSales.map((s) => <div key={s.id} className="flex items-center gap-2 pr-2"><button type="button" onClick={() => openDocument(s.id)} className="flex flex-1 flex-wrap justify-between gap-2 p-3 text-left hover:bg-muted">
-            <span>#{s.doc_no} · {s.doc_type === "quote" ? "Teklif" : s.doc_type === "order" ? "Sipariş" : "Satış"}</span><span>{formatTL(s.total)} · {formatDateTime(saleDateOverrides.get(s.id) || s.created_at)}</span></button><ArchiveButton kind="sale" id={s.id} archived={Boolean(s.archived_at)} /></div>)}
+            <span>#{s.doc_no} · {s.doc_type === "quote" ? "Teklif" : s.doc_type === "order" ? "Sipariş" : "Satış"}</span><span>{formatTL(s.total)} · {formatDateTime(saleDateOverrides.get(s.id) || s.created_at)}</span></button><Button type="button" size="icon" variant="ghost" title="Belgeyi düzenle" onClick={() => { setOpenSale(s.id); setEditingSale(true); }}><Pencil className="h-4 w-4" /></Button><ArchiveButton kind="sale" id={s.id} archived={Boolean(s.archived_at)} /></div>)}
         </div>
       </div>
       <Dialog open={editOpen} onOpenChange={setEditOpen}>
