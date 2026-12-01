@@ -30,13 +30,13 @@ export function WarehousePurchaseCard({ defaultSupplierId = "", defaultWarehouse
 
   const suppliers = useQuery({ queryKey: ["finance-suppliers"], enabled: open, queryFn: async () => (await supabase.from("suppliers").select("id,name,active").order("name")).data ?? [] });
   const warehouses = useQuery({ queryKey: ["warehouses"], enabled: open, queryFn: async () => (await supabase.from("warehouses").select("id,name").order("created_at")).data ?? [] });
-  const products = useQuery({ queryKey: ["products"], enabled: open, queryFn: async () => (await supabase.from("products").select("id,name,sku,cost_price").order("name")).data ?? [] });
+  const products = useQuery({ queryKey: ["products"], enabled: open, queryFn: async () => (await supabase.from("products").select("id,name,code,purchase_price").order("name")).data ?? [] });
 
   useEffect(() => {
     if (open) {
       if (defaultSupplierId) setSupplierId(defaultSupplierId);
       if (defaultWarehouseId) setWarehouseId(defaultWarehouseId);
-      else if (!warehouseId && (warehouses.data ?? []).length > 0) setWarehouseId(warehouses.data[0].id);
+      else if (!warehouseId && (warehouses.data ?? []).length > 0) setWarehouseId(warehouses.data?.[0]?.id ?? "");
     }
   }, [open, warehouses.data]);
 
@@ -49,7 +49,7 @@ export function WarehousePurchaseCard({ defaultSupplierId = "", defaultWarehouse
       const next = { ...it, ...patch };
       if (patch.product_id && !patch.unit_cost) {
         const p = (products.data ?? []).find(x => x.id === patch.product_id);
-        if (p && Number(p.cost_price) > 0) next.unit_cost = String(p.cost_price);
+        if (p && Number(p.purchase_price) > 0) next.unit_cost = String(p.purchase_price);
       }
       return next;
     }));
@@ -76,7 +76,7 @@ export function WarehousePurchaseCard({ defaultSupplierId = "", defaultWarehouse
       }).select("id,doc_no").single();
       if (error || !po) throw error || new Error("Sipariş oluşturulamadı.");
 
-      const { insert: itemsError } = await supabase.from("purchase_items").insert(
+      const { error: itemsError } = await supabase.from("purchase_items").insert(
         validLines.map(l => ({
           purchase_id: po.id,
           product_id: l.product_id,
@@ -127,7 +127,7 @@ export function WarehousePurchaseCard({ defaultSupplierId = "", defaultWarehouse
         </DialogHeader>
         <div className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1"><Label>Tedarikçi</Label><AccountSearch disabled={Boolean(defaultSupplierId)} items={(suppliers.data ?? []).map(s => ({ id: s.id, label: s.name, sub: s.active ? undefined : "Pasif" }))} value={supplierId} onSelect={setSupplierId} placeholder="Tedariaçi ara..." /></div>
+            <div className="space-y-1"><AccountSearch title="Tedarikçi" disabled={Boolean(defaultSupplierId)} options={(suppliers.data ?? []).map(s => ({ key: s.id, label: s.active ? s.name : s.name + " (Pasif)" }))} value={supplierId} onChange={setSupplierId} placeholder="Tedarikçi ara..." /></div>
             <div className="space-y-1"><Label>Hedef Depo</Label><Select value={warehouseId} onValueChange={setWarehouseId}><SelectTrigger><SelectValue placeholder="Depo seçin..." /></SelectTrigger><SelectContent>{(warehouses.data ?? []).map(w => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}</SelectContent></Select></div>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -143,7 +143,7 @@ export function WarehousePurchaseCard({ defaultSupplierId = "", defaultWarehouse
             </div>
             {lines.map((l, idx) => (
               <div key={idx} className="grid grid-cols-1 sm:grid-cols-[1fr_90px_120px_auto] gap-2 items-end border-b pb-2 last:border-b-0 last:pb-0">
-                <div className="space-y-1"><Label className="text-xs">Ürün</Label><AccountSearch items={(products.data ?? []).map(p => ({ id: p.id, label: p.name, sub: p.sku || undefined }))} value={l.product_id} onSelect={v => updateLine(idx, { product_id: v })} placeholder="Ürün ara..." /></div>
+                <div className="space-y-1"><AccountSearch title="Ürün" options={(products.data ?? []).map(p => ({ key: p.id, label: p.code ? p.code + " — " + p.name : p.name }))} value={l.product_id} onChange={v => updateLine(idx, { product_id: v })} placeholder="Ürün ara..." /></div>
                 <div className="space-y-1"><Label className="text-xs">Adet</Label><Input type="number" min="1" step="1" value={l.quantity} onChange={e => updateLine(idx, { quantity: e.target.value })} /></div>
                 <div className="space-y-1"><Label className="text-xs">Birim Maliyet (₺)</Label><Input type="number" min="0" step="0.01" value={l.unit_cost} onChange={e => updateLine(idx, { unit_cost: e.target.value })} placeholder="0,00" /></div>
                 <Button type="button" variant="ghost" size="icon" disabled={lines.length === 1} onClick={() => setLines(p => p.filter((_, j) => j !== idx))}><Trash2 className="h-4 w-4 text-destructive" /></Button>

@@ -43,7 +43,7 @@ export function exportSupplierExcel(opts: { detailed: boolean; supplierName: str
   virman.forEach((v: any) => {
     const amt = Number(v.amount || 0); const isC = v.target_kind === "supplier" && v.target_id === supplierId;
     if (isC) payTot += amt; else adjTot += amt;
-    rows.push([dStr(v.created_at), "Virman: " + (v.description ?? ""), isC ? "" : fmt(amt), isC ? fmt(imt) : "", fmt(ordTot + adjTot - payTot)]);
+    rows.push([dStr(v.created_at), "Virman: " + (v.description ?? ""), isC ? "" : fmt(amt), isC ? fmt(amt) : "", fmt(ordTot + adjTot - payTot)]);
   });
   rows.push(["", "ÖDEMELER TOPLAM", "", fmt(payTot), fmt(ordTot + adjTot - payTot)]);
   const net = ordTot + adjTot - payTot;

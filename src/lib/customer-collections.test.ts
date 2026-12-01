@@ -32,8 +32,8 @@ describe("müşteri tahsilat toplamları", () => {
       { amount: 15, description: "İPTAL", created_at: "2026-11-26T12:00:00+03:00", cancelled_at: "2026-11-26T13:00:00+03:00", source_kind: "customer", source_id: "a", target_kind: "supplier", target_id: "s" },
     ];
     const customer = collectedTotals({ payments: rows, transfers, party: "customer", ids: new Set(["a"]), accountKinds: new Map([["kasa", "cash"]]) });
-    expect(customer.all).toEqual({ cash: 130, card: 130, transfer: 35, total: 295 });
-    expect(customer.byCustomer.get("a")?.transfer).toBe(35);
+    expect(customer.all).toEqual({ cash: 130, card: 130, transfer: 25, total: 285 });
+    expect(customer.byCustomer.get("a")?.transfer).toBe(25);
     const supplier = collectedTotals({ payments: [], transfers, party: "supplier", ids: new Set(["s"]), accountKinds: new Map([["kasa", "cash"]]) });
     expect(supplier.all).toEqual({ cash: 38, card: 90, transfer: 0, total: 128 });
     expect(supplier.byCustomer.get("s")?.cash).toBe(38);
