@@ -57,7 +57,7 @@ export function SaleEditor({ editId, onSaved, onCancel }: { editId?: string; onS
         supabase.from("sale_items").select("*, products(name)").eq("sale_id", edit),
       ]);
       if (!s) { toast.error("Belge bulunamadı"); return; }
-      setPaidBefore(Number(s.paid ?? 0)); setDocNo(String((s as Record<string, unknown>)["doc_no"] ?? "")); setDocDate(s.created_at ? new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul" }).format(new Date(s.created_at)) : "");
+      setPaidBefore(Number(s.paid ?? 0)); setDocNo(String((s as Record<string, unknown>)["doc_no"] ?? "")); const tm = String(s.notes ?? "").match(/\[TARİH:(\d{4}-\d{2}-\d{2})\]/); setDocDate(tm ? tm.at(1) || "" : (s.created_at ? new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul" }).format(new Date(s.created_at)) : ""));
       const lk: Record<string, number> = {};
       (its ?? []).forEach((i) => { lk[i.id] = Math.max(Number(i.delivered_qty ?? 0), Number((i as Record<string, unknown>)["shipped_qty"] ?? 0)); });
       setLocked(lk);
@@ -108,7 +108,7 @@ export function SaleEditor({ editId, onSaved, onCancel }: { editId?: string; onS
     setBusy(true);
     if (paidBefore + paid > t.total + 0.001) { setBusy(false); toast.error("Ödeme toplamı belge tutarını aşamaz."); return; }
     const { error } = await supabase.rpc("revise_order_full", { _id: edit!, _header: { customer_id: customer, sale_kind: kind, assembly_required, supplier_approval_required: supplierApproval, manual_procurement: manualProcurement,
-        delivery_date: delivery || "", due_date: due || "", notes, discount: String(discount), shipping_fee: String(shipping), assembly_fee: String(assembly) },
+        delivery_date: delivery || "", due_date: due || "", notes: edit && docDate ? (notes.replace(/\s*\[TARİH:\d{4}-\d{2}-\d{2}\]/g, "").trim() + " [TARİH:" + docDate + "]").trim() : notes, discount: String(discount), shipping_fee: String(shipping), assembly_fee: String(assembly) },
       _items: items.map((i) => ({ ...i, description: i.description ?? "" })),
       _payments: pays.filter(p => Number(p.amount) > 0).map(p => ({ method: p.method, amount: Number(p.amount) })) });
     setBusy(false);

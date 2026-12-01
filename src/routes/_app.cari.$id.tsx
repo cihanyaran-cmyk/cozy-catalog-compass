@@ -86,13 +86,14 @@ function Statement() {
     if (error) toast.error(error.message); else { toast.success("Müşteri silindi"); await nav({ to: "/musteriler" }); }
   }
   const led = useQuery({ queryKey: ["ledger", id], queryFn: async () => (await supabase.from("customer_ledger").select("*").eq("customer_id", id).order("created_at")).data ?? [] });
-  const sales = useQuery({ queryKey: ["cust-sales", id], queryFn: () => readAllRows((from, to) => supabase.from("sales").select("id,doc_no,doc_type,status,total,created_at,archived_at").eq("customer_id", id).order("created_at", { ascending: false }).order("id").range(from, to)) });
+  const sales = useQuery({ queryKey: ["cust-sales", id], queryFn: () => readAllRows((from, to) => supabase.from("sales").select("id,doc_no,doc_type,status,total,notes,created_at,archived_at").eq("customer_id", id).order("created_at", { ascending: false }).order("id").range(from, to)) });
   const visibleSales = (sales.data ?? []).filter(s => Boolean(s.archived_at) === archived);
   const activeSales = (sales.data ?? []).filter(s => !s.archived_at); const saleType = new Map(activeSales.map(s => [s.id, s.doc_type])); const allSales = sales.data ?? []; const saleIds = allSales.map(s => s.id); const docNoToId = new Map(allSales.map(s => [String(s.doc_no), s.id])); const getSid = (r: any) => r.sale_id || docNoToId.get(((r.description ?? "").match(/#(\d+)/) || [])[1] || "") || null; const saleItems = useQuery({ queryKey: ["cust-sale-items", id, saleIds.length], enabled: saleIds.length > 0, queryFn: async () => (await supabase.from("sale_items").select("*").in("sale_id", saleIds)).data ?? [] }); const prodMap = useQuery({ queryKey: ["cust-prod-map"], queryFn: async () => new Map(((await supabase.from("products").select("id,name")).data ?? []).map((p: any) => [p.id, p.name])) });
   const pays = useQuery({ queryKey: ["cust-pays", id], queryFn: async () => (await supabase.from("payments").select("id,amount,created_at,cancelled_at").eq("customer_id", id)).data ?? [] });
   const payMap = new Map(pays.data?.filter(p => !p.cancelled_at).map((p) => [p.id, p]));
   const shown = new Set<string>();
   const saleDateOverrides = new Map<string, string>();
+  for (const sItem of sales.data ?? []) { const sm = String((sItem as any).notes || "").match(/\[TARİH:(\d{4}-\d{2}-\d{2})\]/); if (sm && sm.at(1)) saleDateOverrides.set(sItem.id, sm.at(1) + "T12:00:00+03:00"); }
   for (var li = 0; li < (led.data ?? []).length; li++) { var ld = String((led.data ?? []).at(li)?.description || ""); var sIdx = ld.indexOf("[SALE_DATE:"); if (sIdx !== -1) { var sEnd = ld.indexOf("]", sIdx); if (sEnd !== -1) { var sp = ld.slice(sIdx + 11, sEnd).split(":"); if (sp.length === 2) saleDateOverrides.set(sp.at(0) || "", (sp.at(1) || "") + "T12:00:00+03:00"); } } }
   
   const rows = statementLines((led.data ?? []).filter(l => !(sales.isSuccess && l.sale_id && !saleType.has(l.sale_id)) && String(l.description || "").indexOf("[SALE_DATE") === -1 && !isRemovedLedgerEntry(l.description, Boolean(l.payment_id && pays.data?.some(p => p.id === l.payment_id && p.cancelled_at)), transfers.data ?? [])).map(l => { const sid = getSid(l); const ov = sid ? saleDateOverrides.get(sid) : undefined; return ov ? { ...l, created_at: ov } : l; }).sort((a, b) => new Date(a.created_at || 0).getTime() - new Date(b.created_at || 0).getTime()));
@@ -135,7 +136,7 @@ function Statement() {
         <div className="divide-y rounded-lg border bg-card text-sm">
           {visibleSales.length === 0 && <p className="p-4 text-muted-foreground">Belge yok.</p>}
           {visibleSales.map((s) => <div key={s.id} className="flex items-center gap-2 pr-2"><button type="button" onClick={() => openDocument(s.id)} className="flex flex-1 flex-wrap justify-between gap-2 p-3 text-left hover:bg-muted">
-            <span>#{s.doc_no} · {s.doc_type === "quote" ? "Teklif" : s.doc_type === "order" ? "Sipariş" : "Satış"}</span><span>{formatTL(s.total)} · {formatDateTime(s.created_at)}</span></button><ArchiveButton kind="sale" id={s.id} archived={Boolean(s.archived_at)} /></div>)}
+            <span>#{s.doc_no} · {s.doc_type === "quote" ? "Teklif" : s.doc_type === "order" ? "Sipariş" : "Satış"}</span><span>{formatTL(s.total)} · {formatDateTime(saleDateOverrides.get(s.id) || s.created_at)}</span></button><ArchiveButton kind="sale" id={s.id} archived={Boolean(s.archived_at)} /></div>)}
         </div>
       </div>
       <Dialog open={editOpen} onOpenChange={setEditOpen}>
