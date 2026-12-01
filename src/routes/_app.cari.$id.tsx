@@ -95,7 +95,7 @@ function Statement() {
   const rows = statementLines((led.data ?? []).filter(l => !(sales.isSuccess && l.sale_id && !saleType.has(l.sale_id)) && !isRemovedLedgerEntry(l.description, Boolean(l.payment_id && pays.data?.some(p => p.id === l.payment_id && p.cancelled_at)), transfers.data ?? [])));
   const cu = c.data; const lastRow = rows[rows.length - 1]; const liveBalance = lastRow ? lastRow.run : Number(cu?.balance ?? 0);
   if (!cu) return <p className="text-muted-foreground">Yükleniyor…</p>;
-  const cleanDesc = function(raw: string) { var txt = String(raw || "").split("Müşteri belgesi").join("Müşteri siparişi").split("müşteri belgesi").join("Müşteri siparişi"); if (txt.indexOf("Virman ") === 0) { var sep = txt.indexOf(" \u2014 "); if (sep === -1) sep = txt.indexOf(" - "); if (sep !== -1 && 20 < sep) txt = "Virman" + txt.slice(sep); } return txt; };
+  const cleanDesc = function(raw: string) { var txt = String(raw || "").split("Müşteri belgesi").join("Müşteri siparişi").split("müşteri belgesi").join("Müşteri siparişi"); if (txt.indexOf("Virman ") === 0 || txt.indexOf("Virman düzeltmesi") === 0) { var sep = txt.indexOf(" \u2014 "); if (sep === -1) sep = txt.indexOf(" - "); if (sep !== -1) { var body = txt.slice(sep + 3); if (body.indexOf("Giden Havale") === 0 || body.indexOf("Nakit Ödeme") === 0 || body.indexOf("Borç Dekontu") === 0 || body.indexOf("Alacak Dekontu") === 0 || body.indexOf("Masraf (") === 0) { txt = body; } else if (txt.indexOf("Virman ") === 0 && 20 < sep) { txt = "Virman" + txt.slice(sep); } } } return txt; };
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <div className="flex items-center justify-between print:hidden">

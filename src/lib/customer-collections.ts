@@ -78,7 +78,7 @@ export function collectedTotals({ payments, transfers, party, ids, accountKinds 
   for (const row of transfers) {
     if (row.cancelled_at) continue;
     const ends = party === "customer"
-      ? [endOf(row, "customer", "source"), endOf(row, "customer", "target")]
+      ? [endOf(row, "customer", "source")]
       : [endOf(row, "supplier", "target"), endOf(row, "supplier", "source")];
     for (const end of ends) {
       if (!end || (ids && !ids.has(end.id))) continue;
