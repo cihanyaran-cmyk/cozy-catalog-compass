@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { useAuth } from "@/lib/auth";
-import { CASH_ACCOUNT_LABELS, expenseCategoryNames, movementMatches, validCashAmount } from "@/lib/cash-workspace";
+import { CASH_ACCOUNT_LABELS, expenseCategoryNames, validCashAmount } from "@/lib/cash-workspace";
 import { formatTL, formatDate, formatDateTime } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -103,8 +103,14 @@ export function CashWorkspace() {
     return txt;
   };
 
-  const activeAccount = selectedTab !== "all" ? accountMap.get(selectedTab) : null;
-  const rows = allMoves.filter(m => movementMatches(m, selectedTab === "all" ? "all" : selectedTab, accountMap, undefined)).sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  const activeAccount = selectedTab && selectedTab !== "all" ? accountMap.get(selectedTab) : null;
+  const rows = allMoves
+    .filter(m => {
+      if (!selectedTab || selectedTab === "all") return true;
+      return String(m.account_id) === String(selectedTab);
+    })
+    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+
   const secIn = Math.round(rows.filter(m => m.direction === "in").reduce((a, m) => a + Number(m.amount || 0), 0) * 100) / 100;
   const secOut = Math.round(rows.filter(m => m.direction === "out").reduce((a, m) => a + Number(m.amount || 0), 0) * 100) / 100;
   const expectedBalance = Math.round((secIn - secOut) * 100) / 100;
