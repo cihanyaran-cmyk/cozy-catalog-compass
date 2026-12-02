@@ -2,12 +2,12 @@ export type ReportLine = { product: string; quantity: number; line_total: number
 
 /** Kâr = KDV hariç satış tutarı − (adet × alış fiyatı). */
 export function summarize(lines: ReportLine[]) {
-  let revenue = 0, profit = 0;
+  let revenue = 0, netRevenue = 0, profit = 0;
   const prod = new Map<string, { qty: number; total: number }>();
   const staff = new Map<string, number>();
   for (const l of lines) {
     const net = l.line_total / (1 + l.vat_rate / 100);
-    revenue += l.line_total;
+    revenue += l.line_total; netRevenue += net;
     profit += net - l.quantity * l.purchase_price;
     const p = prod.get(l.product) ?? { qty: 0, total: 0 };
     p.qty += l.quantity; p.total += l.line_total; prod.set(l.product, p);
@@ -15,7 +15,7 @@ export function summarize(lines: ReportLine[]) {
   }
   const r2 = (n: number) => Math.round(n * 100) / 100;
   return {
-    revenue: r2(revenue), profit: r2(profit),
+    revenue: r2(revenue), netRevenue: r2(netRevenue), profit: r2(profit),
     topProducts: [...prod.entries()].map(([name, v]) => ({ name, ...v })).sort((a, b) => b.qty - a.qty).slice(0, 10),
     topStaff: [...staff.entries()].map(([name, total]) => ({ name, total: r2(total) })).sort((a, b) => b.total - a.total),
   };
@@ -44,4 +44,16 @@ export function downloadCsv(name: string, head: string[], rows: (string | number
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob(["\uFEFF" + [head.join(";"), ...lines].join("\n")], { type: "text/csv" }));
   a.download = name; a.click();
+}
+
+/** Tahsilatları yönteme göre toplar; iptal edilenler ve müşteriye yapılan ödemeler (out) hariç. */
+export function collectionsByMethod(rows: { method: string; amount: number; direction: string; cancelled_at: string | null }[]) {
+  const t = { cash: 0, card: 0, transfer: 0, other: 0 };
+  for (const r of rows) {
+    if (r.cancelled_at || r.direction !== "in") continue;
+    const k = r.method === "cash" || r.method === "card" || r.method === "transfer" ? r.method : "other";
+    t[k] += Number(r.amount);
+  }
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  return { cash: r2(t.cash), card: r2(t.card), transfer: r2(t.transfer), other: r2(t.other) };
 }

@@ -23,3 +23,19 @@ describe("günlük seri", () => {
     expect(s[0]?.date).toBe("2026-01-01");
   });
 });
+
+import { collectionsByMethod as cbm, summarize as sm } from "./reports";
+describe("rapor tahsilat ve KDV hariç ciro", () => {
+  it("KDV hariç ciroyu hesaplar", () => {
+    expect(sm([{ product: "A", quantity: 1, line_total: 120, vat_rate: 20, purchase_price: 50, staff: "x" }]).netRevenue).toBe(100);
+  });
+  it("tahsilatları yönteme göre ayırır, iptal ve ödemeleri hariç tutar", () => {
+    expect(cbm([
+      { method: "cash", amount: 100, direction: "in", cancelled_at: null },
+      { method: "card", amount: 50, direction: "in", cancelled_at: null },
+      { method: "transfer", amount: 30, direction: "in", cancelled_at: null },
+      { method: "cash", amount: 40, direction: "out", cancelled_at: null },
+      { method: "cash", amount: 70, direction: "in", cancelled_at: "2026-01-01" },
+    ])).toEqual({ cash: 100, card: 50, transfer: 30, other: 0 });
+  });
+});

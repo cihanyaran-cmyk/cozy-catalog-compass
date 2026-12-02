@@ -10,7 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatTL } from "@/lib/format";
-import { summarize, downloadCsv } from "@/lib/reports";
+import { summarize, downloadCsv, collectionsByMethod } from "@/lib/reports";
+import { cashFlowSummary } from "@/lib/business-controls";
 import { todayISO } from "@/lib/finance";
 
 export const Route = createFileRoute("/_app/raporlar")({
@@ -32,15 +33,25 @@ function Reports() {
   const data = useQuery({
     queryKey: ["report", from, to],
     queryFn: async () => {
-      const [items, profiles, stock, cust, sup] = await Promise.all([
-        supabase.from("sale_items").select("quantity, line_total, vat_rate, products(name, purchase_price), sales!inner(confirmed_at, doc_type, status, created_by)")
-          .not("sales.confirmed_at", "is", null).neq("sales.status", "cancelled").neq("sales.doc_type", "quote")
-          .gte("sales.confirmed_at", `${from}T00:00:00+03:00`).lte("sales.confirmed_at", `${to}T23:59:59+03:00`),
+      const startTs = `${from}T00:00:00+03:00`;
+      const next = new Date(`${to}T00:00:00Z`); next.setUTCDate(next.getUTCDate() + 1); const endTs = `${next.toISOString().slice(0, 10)}T00:00:00+03:00`;
+      async function all<T>(page: (a: number, b: number) => PromiseLike<{ data: T[] | null; error: unknown }>) {
+        const out: T[] = [];
+        for (let o = 0; ; o += 1000) { const { data, error } = await page(o, o + 999); if (error) throw error; out.push(...(data ?? [])); if (!data || data.length < 1000) break; }
+        return out;
+      }
+      const [itemRows, payRows, cashRows, profiles, stock, cust, sup] = await Promise.all([
+        all((a, b) => supabase.from("sale_items").select("id, quantity, line_total, vat_rate, products(name, purchase_price), sales!inner(confirmed_at, doc_type, status, created_by, archived_at)")
+          .not("sales.confirmed_at", "is", null).neq("sales.status", "cancelled").neq("sales.doc_type", "quote").is("sales.archived_at", null)
+          .gte("sales.confirmed_at", startTs).lt("sales.confirmed_at", endTs).order("id").range(a, b)),
+        all((a, b) => supabase.from("payments").select("id, method, amount, direction, cancelled_at").is("cancelled_at", null).gte("created_at", startTs).lt("created_at", endTs).order("id").range(a, b)),
+        all((a, b) => supabase.from("cash_movements").select("id, direction, amount, ref_type, cancelled_at").is("cancelled_at", null).gte("created_at", startTs).lt("created_at", endTs).order("id").range(a, b)),
         supabase.from("profiles").select("id, full_name"),
         supabase.from("stock").select("quantity, products(purchase_price)"),
         supabase.from("customers").select("balance"),
         supabase.from("suppliers").select("balance"),
       ]);
+      const items = { data: itemRows };
       const names = new Map((profiles.data ?? []).map((p) => [p.id, p.full_name]));
       const lines = (items.data ?? []).map((i) => ({
         product: i.products?.name ?? "—", quantity: i.quantity, line_total: Number(i.line_total), vat_rate: Number(i.vat_rate),
@@ -48,6 +59,8 @@ function Reports() {
       }));
       return {
         ...summarize(lines),
+        methods: collectionsByMethod(payRows.map((p) => ({ ...p, amount: Number(p.amount) }))),
+        cash: cashFlowSummary(cashRows.map((c) => ({ ...c, amount: Number(c.amount) }))),
         stockValue: (stock.data ?? []).reduce((t, s) => t + Math.max(0, s.quantity) * Number(s.products?.purchase_price ?? 0), 0),
         receivable: (cust.data ?? []).reduce((t, c) => t + Math.max(0, Number(c.balance)), 0),
         payable: (sup.data ?? []).reduce((t, c) => t + Math.max(0, Number(c.balance)), 0),
@@ -55,7 +68,7 @@ function Reports() {
     },
   });
   const d = data.data;
-  const cards = [["Ciro (KDV dahil)", d?.revenue], ["Brüt kâr", d?.profit], ["Stok değeri (alış)", d?.stockValue], ["Müşteri alacağı", d?.receivable], ["Tedarikçi borcu", d?.payable]] as const;
+  const cards = [["Ciro (KDV dahil)", d?.revenue], ["Ciro (KDV hariç)", d?.netRevenue], ["Brüt kâr", d?.profit], ["Nakit tahsilat", d?.methods.cash], ["Kart tahsilat", d?.methods.card], ["Havale tahsilat", d?.methods.transfer], ["Net nakit akışı", d?.cash.net], ["Stok değeri (alış)", d?.stockValue], ["Müşteri alacağı", d?.receivable], ["Tedarikçi borcu", d?.payable]] as const;
   const money = (value: number | undefined) => value === undefined ? "—" : formatTL(value);
   return (
     <PinnedList header={<>
