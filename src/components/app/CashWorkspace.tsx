@@ -133,8 +133,7 @@ export function CashWorkspace() {
     const party = partyNameForMove(m);
     if ((hasDateFilter || onlyPartyMoves) && party === "—") return false;
     if (q) {
-      const accName = accountMap.get(m.account_id)?.name || "";
-      const hay = `${accName} ${party} ${cleanMoveDesc(m.description)} ${m.category} ${m.document_no || ""} ${m.amount}`.toLocaleLowerCase("tr-TR");
+      const hay = `${party} ${cleanMoveDesc(m.description)} ${m.category} ${m.document_no || ""} ${m.amount}`.toLocaleLowerCase("tr-TR");
       if (!hay.includes(q)) return false;
     }
     return true;
