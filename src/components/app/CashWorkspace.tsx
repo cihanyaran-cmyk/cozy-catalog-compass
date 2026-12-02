@@ -210,7 +210,7 @@ export function CashWorkspace() {
       const descWithCust = selCust && !form.description.toLocaleLowerCase("tr-TR").includes(selCust.full_name.toLocaleLowerCase("tr-TR"))
         ? selCust.full_name + (form.description.trim() ? " — " + form.description.trim() : " — Tahsilat")
         : form.description.trim();
-                  if (editing) {
+                      if (editing) {
         const { error } = await revise(editing, false, descWithCust);
         if (error) {
           if (editing.ref_id) {
