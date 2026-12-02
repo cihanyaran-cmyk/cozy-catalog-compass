@@ -260,6 +260,13 @@
       "when": 1795952440077,
       "tag": "0036_allow_archive_production_purchase",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796207364541,
+      "tag": "0037_restrict_permissive_policies",
+      "breakpoints": true
     }
   ]
 }
