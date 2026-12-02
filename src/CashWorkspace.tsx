@@ -388,7 +388,7 @@ export function CashWorkspace() {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1"><Label>Tedarikçi (isteğe bağlı)</Label>
-                  <AccountSearch label="Tedarikçi" items={[{ id: "none", name: "Yok", balance: 0 }, ...(suppliers.data ?? []).filter(s => s.active).map(s => ({ id: s.id, name: s.name, balance: 0 }))]} value={form.supplier_id} onChange={supplier_id => setForm({ ...form, supplier_id })} />
+                  <AccountSearch title="Tedarikçi" options={[{ key: "none", label: "Yok" }, ...(suppliers.data ?? []).filter(s => s.active).map(s => ({ key: s.id, label: s.name }))]} value={form.supplier_id} onChange={supplier_id => setForm({ ...form, supplier_id })} />
                 </div>
                 <div className="space-y-1"><Label>Belge / çek no</Label><Input maxLength={80} placeholder="İsteğe bağlı" value={form.document_no} onChange={e => setForm({ ...form, document_no: e.target.value })} /></div>
               </div>

@@ -63,7 +63,7 @@ export function CashWorkspace() {
   useEffect(() => {
     if (!visibleAccounts.length) return;
     if (!selectedTab || (selectedTab !== "all" && !visibleAccounts.some(a => a.id === selectedTab))) {
-      setSelectedTab(visibleAccounts[0].id);
+      setSelectedTab(visibleAccounts[0]?.id ?? "all");
     }
   }, [visibleAccounts.map(a => a.id).join(","), selectedTab]);
 
@@ -298,7 +298,7 @@ export function CashWorkspace() {
                     {(() => {
                       const tr = (transfers.data ?? []).find(x => (m.description ?? "").includes(x.id) || m.ref_id === x.id);
                       return tr ? (
-                        <TransferEditButton transfer={tr} customers={(customers.data ?? []) as any} suppliers={(suppliers.data ?? []) as any} accounts={(accounts.data ?? []) as any} />
+                        <TransferEditButton transfer={{ ...tr, cancelled_at: (tr as { cancelled_at?: string | null }).cancelled_at ?? null }} customers={(customers.data ?? []) as any} suppliers={(suppliers.data ?? []) as any} accounts={(accounts.data ?? []) as any} />
                       ) : (
                         <Button variant="ghost" size="icon" aria-label="Hareketi düzelt" title="Hareketi düzelt" onClick={() => startEdit(m)}><Pencil /></Button>
                       );
