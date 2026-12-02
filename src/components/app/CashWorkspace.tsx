@@ -210,10 +210,21 @@ export function CashWorkspace() {
       const descWithCust = selCust && !form.description.toLocaleLowerCase("tr-TR").includes(selCust.full_name.toLocaleLowerCase("tr-TR"))
         ? selCust.full_name + (form.description.trim() ? " — " + form.description.trim() : " — Tahsilat")
         : form.description.trim();
-      if (editing) {
+            if (editing) {
         const { error } = await revise(editing, false, descWithCust);
-        if (error) throw error;
-        await supabase.from("cash_movements").update({ created_at: isoDate, description: descWithCust }).eq("id", editing.id);
+        if (error) {
+          if (editing.ref_id) {
+            const pRes = await supabase.rpc("revise_payment", { _id: editing.ref_id, _amount: amount, _note: descWithCust, _cancel: false });
+            if (pRes.error) {
+              const { error: uErr } = await supabase.from("cash_movements").update({ account_id: form.account_id, direction: form.direction, amount, category: form.category, description: descWithCust, created_at: isoDate }).eq("id", editing.id);
+              if (uErr) throw uErr;
+            }
+          } else {
+            const { error: uErr } = await supabase.from("cash_movements").update({ account_id: form.account_id, direction: form.direction, amount, category: form.category, description: descWithCust, created_at: isoDate }).eq("id", editing.id);
+            if (uErr) throw uErr;
+          }
+        }
+        await supabase.from("cash_movements").update({ created_at: isoDate, description: descWithCust, category: form.category }).eq("id", editing.id);
         toast.success("Hareket düzeltildi");
       } else if (selCust && form.direction === "in" && form.account_id) {
         const r = await supabase.rpc("post_finance_transfer", { _source_kind: "customer", _source_id: selCust.id, _target_kind: "cash", _target_id: form.account_id, _amount: amount, _description: descWithCust || "Tahsilat" });
