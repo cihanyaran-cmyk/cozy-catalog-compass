@@ -298,7 +298,7 @@ export function CashWorkspace() {
                     {(() => {
                       const tr = (transfers.data ?? []).find(x => (m.description ?? "").includes(x.id) || m.ref_id === x.id);
                       return tr ? (
-                        <TransferEditButton transfer={{ ...tr, cancelled_at: (tr as { cancelled_at?: string | null }).cancelled_at ?? null }} customers={(customers.data ?? []) as any} suppliers={(suppliers.data ?? []) as any} accounts={(accounts.data ?? []) as any} />
+                        <TransferEditButton transfer={{ ...tr, cancelled_at: (tr as { cancelled_at?: string | null }).cancelled_at ?? null }} />
                       ) : (
                         <Button variant="ghost" size="icon" aria-label="Hareketi düzelt" title="Hareketi düzelt" onClick={() => startEdit(m)}><Pencil /></Button>
                       );
