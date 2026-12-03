@@ -210,11 +210,11 @@ export function CashWorkspace() {
       const descWithCust = selCust && !form.description.toLocaleLowerCase("tr-TR").includes(selCust.full_name.toLocaleLowerCase("tr-TR"))
         ? selCust.full_name + (form.description.trim() ? " — " + form.description.trim() : " — Tahsilat")
         : form.description.trim();
-                      if (editing) {
+      if (editing) {
         const { error } = await revise(editing, false, descWithCust);
         if (error) {
           if (editing.ref_id) {
-            const pRes = await supabase.rpc("revise_payment", { _id: editing.ref_id, _amount: amount, _note: descWithCust, _cancel: false });
+            const pRes = await supabase.rpc("revise_payment", { _kind: editing.supplier_id ? "supplier" : "customer", _id: editing.ref_id, _amount: amount, _date: form.date || todayStr() });
             if (pRes.error) {
               const tRes = await supabase.rpc("revise_transfer", { _id: editing.ref_id, _amount: amount, _description: descWithCust, _cancel: false });
               if (tRes.error) {
@@ -242,6 +242,7 @@ export function CashWorkspace() {
       }
       setOpen(false); await qc.invalidateQueries();
     } catch (err: any) { toast.error(err?.message || "Hareket kaydedilemedi."); } finally { setBusy(false); }
+  }
 
 
   async function remove() {
@@ -326,8 +327,8 @@ export function CashWorkspace() {
       </>) : (<>
         <div className="space-y-1"><Label>Hesap</Label><Select value={form.account_id} onValueChange={account_id => setForm({ ...form, account_id })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{(accounts.data ?? []).filter(a => a.active || a.id === form.account_id).map(a => <SelectItem key={a.id} value={a.id}>{a.name} ({formatTL(a.balance)})</SelectItem>)}</SelectContent></Select></div>
         <div className="space-y-1"><Label>Başlık / Kategori</Label><Select value={form.category} onValueChange={category => setForm({ ...form, category })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{catNames.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent></Select></div>
-        {form.direction === "in" && <div className="space-y-1"><Label>Müşteri (isteğe bağlı)</Label><AccountSearch label="Müşteri" items={[{ id: "none", name: "Yok", balance: 0 }, ...(customers.data ?? []).filter(c => c.active || c.id === form.customer_id).map(c => ({ id: c.id, name: c.full_name, balance: Number(c.balance || 0) }))]} value={form.customer_id} onChange={customer_id => setForm({ ...form, customer_id, category: customer_id !== "none" ? "Tahsilat" : form.category })} /></div>}
-        <div className="space-y-1"><Label>Tedarikçi (isteğe bağlı)</Label><AccountSearch label="Tedarikçi" items={[{ id: "none", name: "Yok", balance: 0 }, ...(suppliers.data ?? []).filter(s => s.active).map(s => ({ id: s.id, name: s.name, balance: 0 }))]} value={form.supplier_id} onChange={supplier_id => setForm({ ...form, supplier_id })} /></div>
+        {form.direction === "in" && <div className="space-y-1"><Label>Müşteri (isteğe bağlı)</Label><AccountSearch title="Müşteri" hideLabel options={[{ key: "none", label: "Yok" }, ...(customers.data ?? []).filter(c => c.active || c.id === form.customer_id).map(c => ({ key: c.id, label: c.full_name }))]} value={form.customer_id} onChange={customer_id => setForm({ ...form, customer_id, category: customer_id !== "none" ? "Tahsilat" : form.category })} /></div>}
+        <div className="space-y-1"><Label>Tedarikçi (isteğe bağlı)</Label><AccountSearch title="Tedarikçi" hideLabel options={[{ key: "none", label: "Yok" }, ...(suppliers.data ?? []).filter(s => s.active || s.id === form.supplier_id).map(s => ({ key: s.id, label: s.name }))]} value={form.supplier_id} onChange={supplier_id => setForm({ ...form, supplier_id })} /></div>
         {isInstrument && <div className="grid grid-cols-2 gap-2"><div className="space-y-1"><Label>Vade tarihi</Label><Input type="date" value={form.due_date} onChange={e => setForm({ ...form, due_date: e.target.value })} /></div><div className="space-y-1"><Label>Belge / çek no</Label><Input maxLength={80} value={form.document_no} onChange={e => setForm({ ...form, document_no: e.target.value })} /></div></div>}
       </>)}
       <div className="grid grid-cols-2 gap-2"><div className="space-y-1"><Label>Tarih</Label><Input type="date" required value={form.date} onChange={e => setForm({ ...form, date: e.target.value })} /></div><div className="space-y-1"><Label>Tutar (₺)</Label><Input required type="number" step="0.01" min="0.01" value={form.amount} onChange={e => setForm({ ...form, amount: e.target.value })} /></div></div>
