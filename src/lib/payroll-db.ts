@@ -112,6 +112,21 @@ export function listMovements(personnelId: string) {
   );
 }
 
+/**
+ * Seçilen kişinin ekstresi.
+ *
+ * Tahakkuk ve hareket okumaları ardışık değil `Promise.all` ile PARALEL çalışır;
+ * ekran iki tur beklemek yerine tek turda dolar. Her iki okuma da kişi başına
+ * sayfalanır (limitsiz okuma yok).
+ */
+export async function listPersonnelLedger(personnelId: string) {
+  const [accruals, movements] = await Promise.all([
+    listAccruals(personnelId),
+    listMovements(personnelId),
+  ]);
+  return { accruals, movements };
+}
+
 /** Kasa/banka hesap seçenekleri (nakit türü hareketler için). */
 export async function listCashAccounts(): Promise<CashAccountOption[]> {
   const { data, error } = await supabase
@@ -206,4 +221,14 @@ export function cancelPersonnelMovement(id: string) {
 
 export function cancelPersonnelAccrual(id: string) {
   return callRpc<null>("cancel_personnel_accrual", { _id: id });
+}
+
+/**
+ * Kartı siler (`delete_personnel`).
+ *
+ * Kartta iptal edilmemiş tahakkuk veya hareket varsa sunucu silmeyi reddeder ve
+ * anlaşılır bir mesaj döner; kartı silmek yerine iptal/pasif işlemi gerekir.
+ */
+export function deletePersonnel(id: string) {
+  return callRpc<null>("delete_personnel", { _id: id });
 }

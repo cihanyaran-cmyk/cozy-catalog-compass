@@ -5,6 +5,7 @@ import type { ComponentType } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AppRole } from "@/lib/format";
+import { getRouter } from "@/router";
 import { Route as OrtaklarRoute } from "@/routes/_app.ortaklar";
 import { Route as PersonelTakipRoute } from "@/routes/_app.personel-takip";
 import { routeTree } from "@/routeTree.gen";
@@ -29,12 +30,12 @@ vi.mock("@/lib/auth", () => ({
 // boş küme döndürür, ekranın yetki davranışı sınanır.
 vi.mock("@/lib/payroll-db", () => ({
   listPersonnel: async () => ({ rows: [], count: 0 }),
-  listAccruals: async () => [],
-  listMovements: async () => [],
+  listPersonnelLedger: async () => ({ accruals: [], movements: [] }),
   listCashAccounts: async () => [],
   listProfiles: async () => [],
   cancelPersonnelAccrual: async () => null,
   cancelPersonnelMovement: async () => null,
+  deletePersonnel: async () => null,
 }));
 
 const renderPage = (Page: ComponentType) =>
@@ -65,6 +66,11 @@ describe("App routing", () => {
 
     expect(router.matchRoutes("/personel-takip").at(-1)?.routeId).toBe("/_app/personel-takip");
     expect(router.matchRoutes("/ortaklar").at(-1)?.routeId).toBe("/_app/ortaklar");
+  });
+
+  it("gezinmeyi hızlandırmak için bağlantıyı niyet üzerine önden yükler", () => {
+    // `defaultPreload: "intent"`: imleç/odak bağlantıya geldiğinde rota hazırlanır.
+    expect(getRouter().options.defaultPreload).toBe("intent");
   });
 });
 

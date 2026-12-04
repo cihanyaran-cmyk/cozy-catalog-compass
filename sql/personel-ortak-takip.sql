@@ -57,6 +57,7 @@ CREATE TABLE IF NOT EXISTS public.personnel_accruals (
   created_at timestamptz NOT NULL DEFAULT now(),
   cancelled_at timestamptz
 );
+-- Ekstre/sorgu hızı: kişi başına dönem sıralı okuma tek indeksten karşılanır.
 CREATE INDEX IF NOT EXISTS personnel_accruals_person_idx ON public.personnel_accruals (personnel_id, period_start);
 -- Aynı kişi + aynı dönem + aynı tür için mükerrer tahakkuk engellenir.
 CREATE UNIQUE INDEX IF NOT EXISTS personnel_accruals_unique_idx
@@ -81,6 +82,7 @@ CREATE TABLE IF NOT EXISTS public.personnel_movements (
     OR (entry_type IN ('deduction','debt') AND account_id IS NULL)
   )
 );
+-- Ekstre/sorgu hızı: kişi başına tarih sıralı okuma tek indeksten karşılanır.
 CREATE INDEX IF NOT EXISTS personnel_movements_person_idx ON public.personnel_movements (personnel_id, occurred_at);
 CREATE INDEX IF NOT EXISTS personnel_movements_cash_idx ON public.personnel_movements (cash_movement_id);
 
@@ -478,20 +480,64 @@ BEGIN
   UPDATE public.personnel_accruals SET cancelled_at = now() WHERE id = row_data.id;
 END $$;
 
--- 10) Fonksiyon yetkileri ---------------------------------------------------
+-- 10) Kart sil (yalnızca hareketi kalmamış kartlar) --------------------------
+-- Bakiye ve ekstre geçmişi kaybolmasın diye iptal edilmemiş (aktif) tahakkuk
+-- veya hareket varsa silme REDDEDİLİR: kullanıcı önce hareketleri iptal etmeli
+-- ya da kartı pasif yapmalıdır. Aktif satır yoksa kart, varsa iptal edilmiş
+-- tahakkuk/hareket satırlarıyla (ON DELETE CASCADE) birlikte silinir; her satır
+-- `audit_personnel`, `audit_personnel_accruals`, `audit_personnel_movements`
+-- trigger'ları üzerinden audit_log'a yazılır.
+-- Yetki: kartın türüne göre — ortak kartı yalnızca `admin`, personel kartı
+-- `accounting` (yönetici de dahil).
+CREATE OR REPLACE FUNCTION public.delete_personnel(_id uuid)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  card public.personnel;
+BEGIN
+  IF _id IS NULL THEN
+    RAISE EXCEPTION 'Silinecek personel/ortak kartı seçin';
+  END IF;
+  SELECT * INTO card FROM public.personnel WHERE id = _id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Kayıt bulunamadı';
+  END IF;
+  IF card.kind = 'partner' THEN
+    IF NOT public.has_role(auth.uid(), 'admin') THEN
+      RAISE EXCEPTION 'Ortak kayıtlarını yalnızca yönetici silebilir';
+    END IF;
+  ELSIF NOT public.can_any(ARRAY['accounting']::public.app_role[]) THEN
+    RAISE EXCEPTION 'Muhasebe yetkisi gerekli';
+  END IF;
+  IF EXISTS (
+       SELECT 1 FROM public.personnel_accruals a
+        WHERE a.personnel_id = _id AND a.cancelled_at IS NULL
+     )
+     OR EXISTS (
+       SELECT 1 FROM public.personnel_movements m
+        WHERE m.personnel_id = _id AND m.cancelled_at IS NULL
+     ) THEN
+    RAISE EXCEPTION 'Aktif tahakkuk veya ödeme hareketi bulunan kayıt silinemez; önce hareketleri iptal edin veya kaydı Pasif yapın.';
+  END IF;
+  -- Alt satırlar kaskad ile silinir; denetim kayıtları trigger'lardan yazılır.
+  DELETE FROM public.personnel WHERE id = _id;
+END $$;
+
+-- 11) Fonksiyon yetkileri ---------------------------------------------------
 REVOKE ALL ON FUNCTION public.save_personnel(uuid, text, text, text, uuid, numeric, numeric, date, date, boolean, text) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.add_personnel_accrual(uuid, date, text, numeric, text) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.create_personnel_movement(uuid, text, numeric, uuid, date, text) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.cancel_personnel_movement(uuid) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.cancel_personnel_accrual(uuid) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.delete_personnel(uuid) FROM PUBLIC, anon;
 
 GRANT EXECUTE ON FUNCTION public.save_personnel(uuid, text, text, text, uuid, numeric, numeric, date, date, boolean, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.add_personnel_accrual(uuid, date, text, numeric, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.create_personnel_movement(uuid, text, numeric, uuid, date, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.cancel_personnel_movement(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.cancel_personnel_accrual(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.delete_personnel(uuid) TO authenticated;
 
--- 11) Gider başlıkları ------------------------------------------------------
+-- 12) Gider başlıkları ------------------------------------------------------
 -- Kasa çıkışları mevcut Gider Özeti / Gelir Gider Raporu'na bu başlıklarla
 -- düşer. Başlıklar gider kategorisi yönetiminden yeniden adlandırılabilir.
 INSERT INTO public.expense_categories(name) VALUES ('Personel Giderleri'), ('Ortak Ödemeleri')
@@ -500,6 +546,6 @@ ON CONFLICT (name) DO NOTHING;
 -- Kontrol (isteden): aşağıdaki sorgular kurulumun tamamlandığını gösterir.
 -- SELECT proname FROM pg_proc
 --  WHERE proname IN ('save_personnel','add_personnel_accrual','create_personnel_movement',
---                    'cancel_personnel_movement','cancel_personnel_accrual','can_reach_personnel');
+--                    'cancel_personnel_movement','cancel_personnel_accrual','delete_personnel','can_reach_personnel');
 -- SELECT relname, relrowsecurity FROM pg_class
 --  WHERE relname IN ('personnel','personnel_accruals','personnel_movements');

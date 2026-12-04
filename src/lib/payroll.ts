@@ -360,6 +360,24 @@ export function accrualExists(accruals: readonly PayrollAccrual[], period: strin
   );
 }
 
+/** Sunucudaki `delete_personnel` kuralının arayüz karşılığı olan ret mesajı. */
+export const PAYROLL_DELETE_BLOCKED =
+  "Aktif tahakkuk veya ödeme hareketi bulunan kayıt silinemez; önce hareketleri iptal edin veya kaydı Pasif yapın.";
+
+/**
+ * Kartta iptal edilmemiş (aktif) tahakkuk veya hareket var mı?
+ *
+ * Sunucu `delete_personnel` aynı kuralı uygular: aktif satır varken silme
+ * reddedilir. Arayüz bu kontrolü yalnızca kullanıcıyı boşa bekletmemek için
+ * yapar; tek yetkili katman veritabanıdır.
+ */
+export function hasActivePayrollEntries(
+  accruals: readonly PayrollAccrual[] = [],
+  movements: readonly PayrollMovement[] = [],
+) {
+  return accruals.some((row) => !row.cancelled_at) || movements.some((row) => !row.cancelled_at);
+}
+
 const MONTHS = [
   "Ocak",
   "Şubat",

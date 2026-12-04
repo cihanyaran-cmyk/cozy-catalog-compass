@@ -8,9 +8,11 @@ import {
   cashDirection,
   cashRefTypeFor,
   expenseCategoryFor,
+  hasActivePayrollEntries,
   isCashMovement,
   isPayrollCashRef,
   movementLabel,
+  PAYROLL_DELETE_BLOCKED,
   payrollBalance,
   payrollError,
   payrollSearchTerm,
@@ -228,5 +230,39 @@ describe("personel ekstresi", () => {
     expect(accrualExists(accruals, "2026-03-15", "salary")).toBe(true);
     expect(accrualExists(accruals, "2026-04-01", "salary")).toBe(false);
     expect(accrualExists(accruals, "2026-03-01", "bonus")).toBe(false);
+  });
+});
+
+describe("personel kartı silme kuralı", () => {
+  it("hiç hareketi olmayan kartın silinmesine izin verir", () => {
+    expect(hasActivePayrollEntries([], [])).toBe(false);
+  });
+
+  it("yalnızca iptal edilmiş satırlar varsa silmeye izin verir", () => {
+    const cancelled = "2026-04-10T09:00:00+03:00";
+    expect(
+      hasActivePayrollEntries(
+        [accrual({ id: "a1", cancelled_at: cancelled })],
+        [movement({ id: "m1", cancelled_at: cancelled })],
+      ),
+    ).toBe(false);
+  });
+
+  it("aktif tahakkuk veya ödeme hareketi varsa silmeyi engeller", () => {
+    // Sunucu `delete_personnel` ile aynı kural: her iki tablo ayrı ayrı sınanır.
+    expect(hasActivePayrollEntries([accrual({ id: "a1" })], [])).toBe(true);
+    expect(hasActivePayrollEntries([], [movement({ id: "m1" })])).toBe(true);
+    expect(
+      hasActivePayrollEntries(
+        [accrual({ id: "a1", cancelled_at: "2026-04-10T09:00:00+03:00" })],
+        [movement({ id: "m1" })],
+      ),
+    ).toBe(true);
+  });
+
+  it("ret mesajı sunucudaki uyarının aynısıdır", () => {
+    expect(PAYROLL_DELETE_BLOCKED).toBe(
+      "Aktif tahakkuk veya ödeme hareketi bulunan kayıt silinemez; önce hareketleri iptal edin veya kaydı Pasif yapın.",
+    );
   });
 });

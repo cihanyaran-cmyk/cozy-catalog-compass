@@ -9,10 +9,20 @@
 import { Suspense, lazy, useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Ban, Download, Plus, Printer, ReceiptText, Wallet } from "lucide-react";
+import { Ban, Download, Plus, Printer, ReceiptText, Trash2, Wallet } from "lucide-react";
 import { PageHeader } from "@/components/app/PageHeader";
 import { MoneyTotals } from "@/components/app/MoneyTotals";
-import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import {
@@ -34,20 +44,24 @@ import { useAuth } from "@/lib/auth";
 import { formatDate, formatTL } from "@/lib/format";
 import { csvCell } from "@/lib/reports";
 import {
+  PAYROLL_DELETE_BLOCKED,
   PAYROLL_SCOPES,
   balanceCaption,
   buildPayrollStatement,
+  hasActivePayrollEntries,
   periodLabel,
   type PayrollScope,
 } from "@/lib/payroll";
 import {
   cancelPersonnelAccrual,
   cancelPersonnelMovement,
-  listAccruals,
+  deletePersonnel,
   listCashAccounts,
-  listMovements,
   listPersonnel,
+  listPersonnelLedger,
   listProfiles,
+  type AccrualRecord,
+  type MovementRecord,
   type PersonnelRecord,
   type PersonnelStatus,
 } from "@/lib/payroll-db";
@@ -66,6 +80,9 @@ const CancelDialog = lazy(() =>
 );
 
 const PAGE_SIZE = 50;
+
+/** Seçili kişinin ekstresi: tahakkuk ve hareketler tek sorguda paralel okunur. */
+type PersonnelLedger = { accruals: AccrualRecord[]; movements: MovementRecord[] };
 
 export function PayrollWorkspace({ scope }: { scope: PayrollScope }) {
   const info = PAYROLL_SCOPES[scope];
@@ -89,6 +106,7 @@ export function PayrollWorkspace({ scope }: { scope: PayrollScope }) {
     id: string;
     label: string;
   }>(null);
+  const [deleteTarget, setDeleteTarget] = useState<PersonnelRecord | null>(null);
 
   // Arama sunucu tarafında çalışsın diye 300 ms beklenir; her tuşta sorgu atmaz.
   useEffect(() => {
@@ -115,14 +133,11 @@ export function PayrollWorkspace({ scope }: { scope: PayrollScope }) {
   }, [people.data]);
 
   const personId = selected?.id;
-  const accruals = useQuery({
-    queryKey: ["payroll-accruals", personId],
-    queryFn: () => listAccruals(personId as string),
-    enabled: Boolean(personId),
-  });
-  const movements = useQuery({
-    queryKey: ["payroll-movements", personId],
-    queryFn: () => listMovements(personId as string),
+  // Tahakkuk ve hareketler TEK sorguda `Promise.all` ile paralel okunur; ekran
+  // iki tur beklemek yerine tek turda dolar.
+  const ledger = useQuery({
+    queryKey: ["payroll-ledger", personId],
+    queryFn: () => listPersonnelLedger(personId as string),
     enabled: Boolean(personId),
   });
   const accounts = useQuery({
@@ -136,9 +151,11 @@ export function PayrollWorkspace({ scope }: { scope: PayrollScope }) {
     enabled: canWrite && isAdmin,
   });
 
+  const accrualRows = ledger.data?.accruals ?? [];
+  const movementRows = ledger.data?.movements ?? [];
   const statement = buildPayrollStatement({
-    accruals: accruals.data ?? [],
-    movements: movements.data ?? [],
+    accruals: accrualRows,
+    movements: movementRows,
     from,
     to,
     includeCancelled,
@@ -146,18 +163,82 @@ export function PayrollWorkspace({ scope }: { scope: PayrollScope }) {
   const rows = people.data?.rows ?? [];
   const count = people.data?.count ?? 0;
   const pages = Math.max(1, Math.ceil(count / PAGE_SIZE));
-  const ledgerLoading = accruals.isPending || movements.isPending;
-  const ledgerError = accruals.error ?? movements.error;
+  const ledgerLoading = ledger.isPending;
+  const ledgerError = ledger.error;
+  // Sunucudaki `delete_personnel` kuralının arayüz karşılığı: aktif satır varsa
+  // kart silinemez (kullanıcı boşuna istek atmasın).
+  const deleteBlocked = hasActivePayrollEntries(accrualRows, movementRows);
 
   const cancel = useMutation({
     mutationFn: async (target: { kind: "accrual" | "movement"; id: string }) =>
       target.kind === "accrual"
         ? cancelPersonnelAccrual(target.id)
         : cancelPersonnelMovement(target.id),
-    onSuccess: () => {
+    onSuccess: (_data, target) => {
+      // İyimser güncelleme: iptal edilen satır yerel önbellekte ANINDA işaretlenir,
+      // ekran sunucu yanıtını/yenilemeyi beklemez.
+      if (personId) {
+        qc.setQueryData<PersonnelLedger>(["payroll-ledger", personId], (current) => {
+          if (!current) return current;
+          const stamp = new Date().toISOString();
+          return target.kind === "accrual"
+            ? {
+                ...current,
+                accruals: current.accruals.map((row) =>
+                  row.id === target.id ? { ...row, cancelled_at: stamp } : row,
+                ),
+              }
+            : {
+                ...current,
+                movements: current.movements.map((row) =>
+                  row.id === target.id ? { ...row, cancelled_at: stamp } : row,
+                ),
+              };
+        });
+      }
       toast.success("Kayıt iptal edildi");
       qc.invalidateQueries({ queryKey: ["payroll"] });
       setCancelTarget(null);
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  /**
+   * Kart silme.
+   *
+   * Sunucu (`delete_personnel`) aktif tahakkuk/hareket varken silmeyi reddeder.
+   * Başarılı silmede liste önbelleği iyimser olarak ANINDA güncellenir: kart
+   * listeden çıkar, sayaç düşer ve seçim bir sonraki karta kayar; ardından
+   * sayfalama/sayı sunucudan tazelenir.
+   */
+  const remove = useMutation({
+    mutationFn: (id: string) => deletePersonnel(id),
+    onSuccess: (_data, id) => {
+      qc.setQueriesData<{ rows: PersonnelRecord[]; count: number }>(
+        { queryKey: ["payroll-list"] },
+        (current) =>
+          current
+            ? {
+                rows: current.rows.filter((row) => row.id !== id),
+                count: Math.max(0, current.count - 1),
+              }
+            : current,
+      );
+      qc.removeQueries({ queryKey: ["payroll-ledger", id] });
+      setSelected((current) => {
+        if (!current || current.id !== id) return current;
+        const cached = qc.getQueryData<{ rows: PersonnelRecord[] }>([
+          "payroll-list",
+          scope,
+          term,
+          status,
+          page,
+        ]);
+        return cached?.rows[0] ?? null;
+      });
+      setDeleteTarget(null);
+      toast.success("Kart silindi");
+      qc.invalidateQueries({ queryKey: ["payroll"] });
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -393,6 +474,14 @@ export function PayrollWorkspace({ scope }: { scope: PayrollScope }) {
                       >
                         Kartı düzenle
                       </Button>
+                      <Button
+                        size="sm"
+                        variant="destructive"
+                        onClick={() => setDeleteTarget(selected)}
+                      >
+                        <Trash2 />
+                        Sil
+                      </Button>
                       <Button size="sm" onClick={() => setDialog("accrual")}>
                         <ReceiptText />
                         Tahakkuk
@@ -590,7 +679,7 @@ export function PayrollWorkspace({ scope }: { scope: PayrollScope }) {
         {dialog === "accrual" && selected && (
           <AccrualDialog
             person={selected}
-            accruals={accruals.data ?? []}
+            accruals={accrualRows}
             open
             onOpenChange={(value) => {
               if (!value) setDialog(null);
@@ -624,6 +713,43 @@ export function PayrollWorkspace({ scope }: { scope: PayrollScope }) {
               if (!value) setCancelTarget(null);
             }}
           />
+        )}
+        {deleteTarget && (
+          <AlertDialog
+            open
+            onOpenChange={(value) => {
+              if (!value && !remove.isPending) setDeleteTarget(null);
+            }}
+          >
+            <AlertDialogContent className="w-[calc(100%-2rem)]">
+              <AlertDialogHeader>
+                <AlertDialogTitle>{info.person} kartı silinsin mi?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  {deleteTarget.full_name} ({deleteTarget.code}) kalıcı olarak silinir. Bu işlem geri
+                  alınamaz ve denetim kaydına (audit_log) yazılır.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              {deleteBlocked && (
+                <p className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                  {PAYROLL_DELETE_BLOCKED}
+                </p>
+              )}
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={remove.isPending}>Vazgeç</AlertDialogCancel>
+                <AlertDialogAction
+                  className={buttonVariants({ variant: "destructive" })}
+                  disabled={deleteBlocked || ledgerLoading || remove.isPending}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    // Ekstre yüklenirken veya aktif hareket varken istek atılmaz.
+                    if (!deleteBlocked && !ledgerLoading) remove.mutate(deleteTarget.id);
+                  }}
+                >
+                  {remove.isPending ? "Siliniyor…" : "Sil"}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         )}
       </Suspense>
     </div>
