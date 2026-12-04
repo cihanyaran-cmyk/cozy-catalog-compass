@@ -54,6 +54,9 @@ use the editor.
 - Order summaries and supplier status filters use shared browser-safe helpers and paginated reads; totals follow the visible filter and exclude cancelled amounts — prevents truncated or inconsistent totals across list and ledger views.
 - Personal navigation order is stored on the authenticated user's profile, hydrated before sorting, and saved through a serialized queue with a user-scoped browser cache; hidden navigation entries are retained — preserves the latest order across navigation, reloads, devices, and role-filtered menus without changing permissions.
 - Posted document type changes use the role-checked `confirm_sale` function without clearing confirmation or reposting stock, ledger, payments or procurement — allows reversible classification without duplicating business transactions.
+- Personnel and partner balances live only in `personnel`, `personnel_accruals` and `personnel_movements`; each movement, its cash row and the person balance are written by the role-checked `create_personnel_movement`/`cancel_personnel_movement` transactions (`/personel-takip`, `/ortaklar`) — prevents half-posted advances and debts.
+- Cash rows whose `ref_type` is `personnel_payment`/`partner_payment` are read-only in the cash screen (`isPayrollCashRef`) and are corrected only from the payroll module, where balance, advance and cash row are cancelled together — keeps every cash total reconcilable.
+- Partner records (`personnel.kind = 'partner'`) are admin-only in both RLS and the page guard while personnel stays behind the `accounting` role, and partner names are never written into cash movement descriptions (the cash screen is broadly readable) — keeps shareholder debt private.
 
 ## Performans ve Ölçeklenebilirlik Kuralları
 

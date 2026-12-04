@@ -98,3 +98,12 @@ Proje çok büyük olduğu için tek seferde değil, birbirine bağlı çalışa
 
 ## Cari virman düğmeleri
 - [x] Virman geçmişi ve müşteri/tedarikçi cari satırlarında ortak düzenleme ve silme düğmeleri; dar ekranda test hesabıyla pencere ve silme onayı kontrolü (mevcut kayıtlar değiştirilmedi)
+
+## Personel ve ortak takibi (hakediş, avans, borç)
+- [x] Personel ve ortak kartları; maaş, fazla mesai, prim, huzur hakkı ve kâr payı tahakkukları (`/personel-takip`, `/ortaklar`)
+- [x] Ödeme, avans, kesinti, borç ve tahsilat hareketleri; kasa/banka hesabına tek veritabanı işleminde yansıma
+- [x] Kişi ekstresi: devreden bakiye, yürüyen bakiye, tarih aralığı ve iptal edilen kayıtların gizlenmesi
+- [x] Aynı dönem ve tür için mükerrer tahakkuk uyarısı, kuruş altı tutar reddi
+- [x] Kasa ekranında personel/ortak satırlarının kilitlenmesi; düzeltme yalnızca modülden iptal + yeniden giriş
+- [x] Yetki: personel takibi muhasebe rolü, ortaklar yalnızca yönetici; rota ve ekran korumaları birim testleriyle doğrulandı
+- [ ] Gerçek veritabanında `sql/personel-ortak-takip.sql` betiğinin çalıştırılıp oturumlu uçtan uca kontrol edilmesi (Supabase SQL Editor)

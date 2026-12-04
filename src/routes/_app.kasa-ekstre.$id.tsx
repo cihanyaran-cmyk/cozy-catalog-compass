@@ -12,6 +12,7 @@ import {
   Table,
   TableBody,
   TableCell,
+  TableFooter,
   TableHead,
   TableHeader,
   TableRow,
@@ -130,6 +131,11 @@ function AccountStatementPage() {
   );
 
   const period = [from ? formatDate(from) : "Başlangıç", to ? formatDate(to) : "Bugün"].join(" — ");
+  /** Devreden satırı tarih filtresi veya geçmiş bakiye varken gösterilir. */
+  const showCarry = Boolean(from) || statement.opening !== 0;
+  const balanceTone = (value: number) =>
+    "whitespace-nowrap text-right tabular-nums " +
+    (value < 0 ? "font-semibold text-destructive" : "font-medium");
 
   function exportExcel() {
     const acc = account.data;
@@ -141,7 +147,7 @@ function AccountStatementPage() {
         .filter(Boolean)
         .join(" · "),
       formatTL(statement.closing),
-      ["Tarih", "Açıklama", "Giriş", "Çıkış", "Bakiye"],
+      ["Tarih", "Açıklama", "Giren (₺)", "Çıkan (₺)", "Yürüyen Bakiye (₺)"],
       [
         ["", "Devreden bakiye", "", "", formatTL(statement.opening)],
         ...statement.rows.map((row) => [
@@ -273,12 +279,25 @@ function AccountStatementPage() {
                   <TableHead>Tarih</TableHead>
                   <TableHead>İşlem</TableHead>
                   <TableHead>Açıklama</TableHead>
-                  <TableHead className="text-right">Giriş</TableHead>
-                  <TableHead className="text-right">Çıkış</TableHead>
-                  <TableHead className="text-right">Bakiye</TableHead>
+                  <TableHead className="text-right">Giren (₺)</TableHead>
+                  <TableHead className="text-right">Çıkan (₺)</TableHead>
+                  <TableHead className="text-right">Yürüyen Bakiye (₺)</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
+                {!movements.isPending && showCarry && (
+                  <TableRow className="bg-muted/40 hover:bg-muted/40">
+                    <TableCell colSpan={3} className="text-sm text-muted-foreground">
+                      Devreden Bakiye
+                      {from ? ` (${formatDate(from)} öncesi)` : " (önceki hareketler)"}
+                    </TableCell>
+                    <TableCell className="text-right text-muted-foreground">—</TableCell>
+                    <TableCell className="text-right text-muted-foreground">—</TableCell>
+                    <TableCell className={balanceTone(statement.opening)}>
+                      {formatTL(statement.opening)}
+                    </TableCell>
+                  </TableRow>
+                )}
                 {movements.isPending && (
                   <TableRow>
                     <TableCell colSpan={6} className="py-8 text-center text-muted-foreground">
@@ -309,18 +328,42 @@ function AccountStatementPage() {
                     <TableCell className="max-w-60 whitespace-normal break-words">
                       {row.description || "—"}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap text-right text-primary">
-                      {row.inAmount ? formatTL(row.inAmount) : ""}
+                    <TableCell
+                      className={
+                        "whitespace-nowrap text-right tabular-nums " +
+                        (row.inAmount ? "font-medium text-success" : "text-muted-foreground")
+                      }
+                    >
+                      {row.inAmount ? formatTL(row.inAmount) : "—"}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap text-right text-destructive">
-                      {row.outAmount ? formatTL(row.outAmount) : ""}
+                    <TableCell
+                      className={
+                        "whitespace-nowrap text-right tabular-nums " +
+                        (row.outAmount ? "font-medium text-destructive" : "text-muted-foreground")
+                      }
+                    >
+                      {row.outAmount ? formatTL(row.outAmount) : "—"}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap text-right font-medium">
-                      {formatTL(row.run)}
-                    </TableCell>
+                    <TableCell className={balanceTone(row.run)}>{formatTL(row.run)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
+              <TableFooter>
+                <TableRow>
+                  <TableCell colSpan={3} className="text-sm">
+                    Dönem Toplamı ({statement.rows.length} hareket)
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap text-right font-semibold tabular-nums text-success">
+                    {formatTL(statement.totalIn)}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap text-right font-semibold tabular-nums text-destructive">
+                    {formatTL(statement.totalOut)}
+                  </TableCell>
+                  <TableCell className={balanceTone(statement.closing)}>
+                    {formatTL(statement.closing)}
+                  </TableCell>
+                </TableRow>
+              </TableFooter>
             </Table>
           </div>
         </>

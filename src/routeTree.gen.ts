@@ -18,8 +18,10 @@ import { Route as AppBildirimlerRouteImport } from './routes/_app.bildirimler'
 import { Route as AppGelirGiderRouteImport } from './routes/_app.gelir-gider'
 import { Route as AppKasaRouteImport } from './routes/_app.kasa'
 import { Route as AppMusterilerRouteImport } from './routes/_app.musteriler'
+import { Route as AppOrtaklarRouteImport } from './routes/_app.ortaklar'
 import { Route as AppPanelRouteImport } from './routes/_app.panel'
 import { Route as AppPersonelRouteImport } from './routes/_app.personel'
+import { Route as AppPersonelTakipRouteImport } from './routes/_app.personel-takip'
 import { Route as AppRaporlarRouteImport } from './routes/_app.raporlar'
 import { Route as AppSayimRouteImport } from './routes/_app.sayim'
 import { Route as AppServisRouteImport } from './routes/_app.servis'
@@ -81,6 +83,11 @@ const AppMusterilerRoute = AppMusterilerRouteImport.update({
   path: '/musteriler',
   getParentRoute: () => AppRoute,
 } as any)
+const AppOrtaklarRoute = AppOrtaklarRouteImport.update({
+  id: '/ortaklar',
+  path: '/ortaklar',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppPanelRoute = AppPanelRouteImport.update({
   id: '/panel',
   path: '/panel',
@@ -89,6 +96,11 @@ const AppPanelRoute = AppPanelRouteImport.update({
 const AppPersonelRoute = AppPersonelRouteImport.update({
   id: '/personel',
   path: '/personel',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppPersonelTakipRoute = AppPersonelTakipRouteImport.update({
+  id: '/personel-takip',
+  path: '/personel-takip',
   getParentRoute: () => AppRoute,
 } as any)
 const AppRaporlarRoute = AppRaporlarRouteImport.update({
@@ -181,8 +193,10 @@ export interface FileRoutesByFullPath {
   '/gelir-gider': typeof AppGelirGiderRoute
   '/kasa': typeof AppKasaRoute
   '/musteriler': typeof AppMusterilerRoute
+  '/ortaklar': typeof AppOrtaklarRoute
   '/panel': typeof AppPanelRoute
   '/personel': typeof AppPersonelRoute
+  '/personel-takip': typeof AppPersonelTakipRoute
   '/raporlar': typeof AppRaporlarRoute
   '/sayim': typeof AppSayimRoute
   '/servis': typeof AppServisRoute
@@ -209,8 +223,10 @@ export interface FileRoutesByTo {
   '/gelir-gider': typeof AppGelirGiderRoute
   '/kasa': typeof AppKasaRoute
   '/musteriler': typeof AppMusterilerRoute
+  '/ortaklar': typeof AppOrtaklarRoute
   '/panel': typeof AppPanelRoute
   '/personel': typeof AppPersonelRoute
+  '/personel-takip': typeof AppPersonelTakipRoute
   '/raporlar': typeof AppRaporlarRoute
   '/sayim': typeof AppSayimRoute
   '/servis': typeof AppServisRoute
@@ -239,8 +255,10 @@ export interface FileRoutesById {
   '/_app/gelir-gider': typeof AppGelirGiderRoute
   '/_app/kasa': typeof AppKasaRoute
   '/_app/musteriler': typeof AppMusterilerRoute
+  '/_app/ortaklar': typeof AppOrtaklarRoute
   '/_app/panel': typeof AppPanelRoute
   '/_app/personel': typeof AppPersonelRoute
+  '/_app/personel-takip': typeof AppPersonelTakipRoute
   '/_app/raporlar': typeof AppRaporlarRoute
   '/_app/sayim': typeof AppSayimRoute
   '/_app/servis': typeof AppServisRoute
@@ -269,8 +287,10 @@ export interface FileRouteTypes {
     | '/gelir-gider'
     | '/kasa'
     | '/musteriler'
+    | '/ortaklar'
     | '/panel'
     | '/personel'
+    | '/personel-takip'
     | '/raporlar'
     | '/sayim'
     | '/servis'
@@ -297,8 +317,10 @@ export interface FileRouteTypes {
     | '/gelir-gider'
     | '/kasa'
     | '/musteriler'
+    | '/ortaklar'
     | '/panel'
     | '/personel'
+    | '/personel-takip'
     | '/raporlar'
     | '/sayim'
     | '/servis'
@@ -326,8 +348,10 @@ export interface FileRouteTypes {
     | '/_app/gelir-gider'
     | '/_app/kasa'
     | '/_app/musteriler'
+    | '/_app/ortaklar'
     | '/_app/panel'
     | '/_app/personel'
+    | '/_app/personel-takip'
     | '/_app/raporlar'
     | '/_app/sayim'
     | '/_app/servis'
@@ -419,6 +443,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppMusterilerRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/ortaklar': {
+      id: '/_app/ortaklar'
+      path: '/ortaklar'
+      fullPath: '/ortaklar'
+      preLoaderRoute: typeof AppOrtaklarRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/panel': {
       id: '/_app/panel'
       path: '/panel'
@@ -431,6 +462,13 @@ declare module '@tanstack/react-router' {
       path: '/personel'
       fullPath: '/personel'
       preLoaderRoute: typeof AppPersonelRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/personel-takip': {
+      id: '/_app/personel-takip'
+      path: '/personel-takip'
+      fullPath: '/personel-takip'
+      preLoaderRoute: typeof AppPersonelTakipRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/raporlar': {
@@ -554,8 +592,10 @@ interface AppRouteChildren {
   AppGelirGiderRoute: typeof AppGelirGiderRoute
   AppKasaRoute: typeof AppKasaRoute
   AppMusterilerRoute: typeof AppMusterilerRoute
+  AppOrtaklarRoute: typeof AppOrtaklarRoute
   AppPanelRoute: typeof AppPanelRoute
   AppPersonelRoute: typeof AppPersonelRoute
+  AppPersonelTakipRoute: typeof AppPersonelTakipRoute
   AppRaporlarRoute: typeof AppRaporlarRoute
   AppSayimRoute: typeof AppSayimRoute
   AppServisRoute: typeof AppServisRoute
@@ -579,8 +619,10 @@ const AppRouteChildren: AppRouteChildren = {
   AppGelirGiderRoute: AppGelirGiderRoute,
   AppKasaRoute: AppKasaRoute,
   AppMusterilerRoute: AppMusterilerRoute,
+  AppOrtaklarRoute: AppOrtaklarRoute,
   AppPanelRoute: AppPanelRoute,
   AppPersonelRoute: AppPersonelRoute,
+  AppPersonelTakipRoute: AppPersonelTakipRoute,
   AppRaporlarRoute: AppRaporlarRoute,
   AppSayimRoute: AppSayimRoute,
   AppServisRoute: AppServisRoute,

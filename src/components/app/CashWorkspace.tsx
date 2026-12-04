@@ -18,6 +18,7 @@ import {
   Printer,
   Receipt,
   Settings2,
+  Download,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -25,8 +26,14 @@ import type { Tables } from "@/integrations/supabase/types";
 import { useAuth } from "@/lib/auth";
 import {
   CASH_ACCOUNT_LABELS,
+  carryBalance,
+  closingBalance,
   expenseCategoryNames,
+  ledgerDescending,
+  movementDay,
   movementMatches,
+  periodTotals,
+  runningBalances,
   validCashAmount,
 } from "@/lib/cash-workspace";
 import {
@@ -48,6 +55,8 @@ import {
   type FinanceMode,
 } from "@/lib/finance-entry";
 import { formatTL, formatDate, formatDateTime } from "@/lib/format";
+import { PAYROLL_CASH_LOCK_NOTE, isPayrollCashRef } from "@/lib/payroll";
+import { downloadCsv } from "@/lib/reports";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -69,6 +78,7 @@ import {
   Table,
   TableBody,
   TableCell,
+  TableFooter,
   TableHead,
   TableHeader,
   TableRow,
@@ -312,41 +322,65 @@ export function CashWorkspace() {
   const q = searchText.trim().toLocaleLowerCase("tr-TR");
   const hasDate = Boolean(dateFrom || dateTo);
 
-  const rows = (moves.data ?? [])
+  /** Sekme, hesap, cari ve arama filtresi; tarih aralığı ayrı uygulanır. */
+  const scopedRows = (moves.data ?? []).filter((m) => {
+    if (!movementMatches(section, accountMap.get(m.account_id)?.kind ?? "", m.direction))
+      return false;
+    if (accountFilter !== "all" && m.account_id !== accountFilter) return false;
+    const party = partyNameForMove(m);
+    if ((hasDate || onlyPartyMoves) && party === "—") return false;
+    if (q) {
+      const hay = [
+        accountMap.get(m.account_id)?.name || "",
+        party,
+        transferLabelFor(m),
+        transferCounterpartName(m),
+        cleanMoveDesc(m.description),
+        m.category,
+        m.document_no || "",
+        m.amount,
+      ]
+        .join(" ")
+        .toLocaleLowerCase("tr-TR");
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  /** Başlangıç tarihinden önceki net toplam: tablonun ilk satırı (Devreden Bakiye). */
+  const carry = carryBalance(scopedRows, dateFrom);
+  const rows = scopedRows
     .filter((m) => {
-      if (!movementMatches(section, accountMap.get(m.account_id)?.kind ?? "", m.direction))
-        return false;
-      if (accountFilter !== "all" && m.account_id !== accountFilter) return false;
-      const dStr = String(m.created_at || "").slice(0, 10);
-      if (dateFrom && dStr < dateFrom) return false;
-      if (dateTo && dStr > dateTo) return false;
-      const party = partyNameForMove(m);
-      if ((hasDate || onlyPartyMoves) && party === "—") return false;
-      if (q) {
-        const hay = [
-          accountMap.get(m.account_id)?.name || "",
-          party,
-          transferLabelFor(m),
-          transferCounterpartName(m),
-          cleanMoveDesc(m.description),
-          m.category,
-          m.document_no || "",
-          m.amount,
-        ]
-          .join(" ")
-          .toLocaleLowerCase("tr-TR");
-        if (!hay.includes(q)) return false;
-      }
+      const day = movementDay(m.created_at);
+      if (dateFrom && day < dateFrom) return false;
+      if (dateTo && day > dateTo) return false;
       return true;
     })
-    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+    .sort(ledgerDescending);
 
-  const secIn = rows
-    .filter((m) => m.direction === "in")
-    .reduce((a, m) => a + Number(m.amount || 0), 0);
-  const secOut = rows
-    .filter((m) => m.direction === "out")
-    .reduce((a, m) => a + Number(m.amount || 0), 0);
+  const totals = periodTotals(rows);
+  const secIn = totals.totalIn;
+  const secOut = totals.totalOut;
+  /** Devreden satırı yalnızca tarih filtresi veya geçmiş hareket varken gösterilir. */
+  const showCarry = Boolean(dateFrom) || carry !== 0;
+  const closeBalance = closingBalance(carry, totals);
+  /** Satır bazlı yürüyen bakiye; devreden bakiyenin üzerine eklenir. */
+  const runById = runningBalances(rows, carry);
+  const balanceTone = (value: number | undefined) =>
+    "whitespace-nowrap text-right tabular-nums " +
+    ((value ?? 0) < 0 ? "font-semibold text-destructive" : "font-medium");
+  /** Tablo, CSV ve yazdırma çıktısında aynı başlık / açıklama metni kullanılır. */
+  const lineTitle = (m: Movement) =>
+    [transferLabelFor(m) || moveKindLabel(m), m.category ?? ""].filter(Boolean).join(" · ");
+  const lineNote = (m: Movement) => {
+    const label = transferLabelFor(m);
+    const other = transferCounterpartName(m);
+    const note = cleanMoveDesc(m.description);
+    if (!label) return note || m.category || "";
+    return [other && !label.includes(other) ? "Karşı hesap: " + other : "", note]
+      .filter(Boolean)
+      .join(" · ");
+  };
   const visible = rows.slice(page * 50, (page + 1) * 50);
   const catNames = expenseCategoryNames([
     COLLECTION_CATEGORY,
@@ -385,45 +419,124 @@ export function CashWorkspace() {
   function printStatement() {
     const w = window.open("", "_blank");
     if (!w) return;
-    const tr = rows
-      .map((m) => {
-        const label = transferLabelFor(m);
-        const other = transferCounterpartName(m);
-        const note = cleanMoveDesc(m.description);
-        const desc = label
-          ? [label, other && !label.includes(other) ? "Karşı hesap: " + other : "", note]
-              .filter(Boolean)
-              .join(" · ")
-          : note || m.category;
-        return (
-          "<tr><td>" +
-          formatDateTime(m.created_at) +
-          "</td><td>" +
-          (accountMap.get(m.account_id)?.name || "") +
-          "</td><td>" +
-          partyNameForMove(m) +
-          "</td><td>" +
-          desc +
-          "</td><td style='text-align:right'>" +
-          (m.direction === "in" ? "+" : "-") +
-          formatTL(m.amount) +
-          "</td></tr>"
-        );
-      })
+    // Tablo, CSV ve yazdırma aynı üç kolonlu defter düzenini kullanır.
+    const cell = (value: string | number, right: boolean, negative: boolean) =>
+      '<td style="text-align:' +
+      (right ? "right" : "left") +
+      (negative ? ";color:#b91c1c;font-weight:700" : "") +
+      '">' +
+      (typeof value === "number" ? formatTL(value) : value) +
+      "</td>";
+    const row = (values: (string | number)[]) =>
+      "<tr>" +
+      values
+        .map((value, index) => cell(value, index >= 5, typeof value === "number" && value < 0))
+        .join("") +
+      "</tr>";
+    const body =
+      (showCarry
+        ? row([
+            "",
+            "",
+            "Devreden Bakiye" + (dateFrom ? " (" + formatDate(dateFrom) + " öncesi)" : ""),
+            "",
+            "",
+            "—",
+            "—",
+            carry,
+          ])
+        : "") +
+      rows
+        .map((m) =>
+          row([
+            formatDateTime(m.created_at),
+            accountMap.get(m.account_id)?.name || "",
+            lineTitle(m),
+            partyNameForMove(m),
+            lineNote(m),
+            m.direction === "in" ? m.amount : "—",
+            m.direction === "out" ? m.amount : "—",
+            runById.get(m.id) ?? carry,
+          ]),
+        )
+        .join("");
+    const heads = [
+      "Tarih",
+      "Hesap",
+      "Tür / Başlık",
+      "Cari",
+      "Açıklama",
+      "Giren",
+      "Çıkan",
+      "Yürüyen Bakiye",
+    ]
+      .map(
+        (label, index) =>
+          '<th style="text-align:' + (index >= 5 ? "right" : "left") + '">' + label + "</th>",
+      )
       .join("");
+    const foot = row(["", "", "Dönem Toplamı", "", "", secIn, secOut, closeBalance]);
     w.document.write(
-      "<html><head><title>Ekstre</title><style>body{font-family:sans-serif;padding:20px}table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #ddd;padding:6px}</style></head><body><h2>Kasa & Finans Ekstresi</h2><p>Gelen / Giriş: <b>" +
+      "<html><head><title>Ekstre</title><style>body{font-family:sans-serif;padding:20px}table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #ddd;padding:6px}tfoot td{background:#f5f5f5;font-weight:700}</style></head><body><h2>Kasa & Finans Ekstresi</h2><p>Devreden Bakiye: <b>" +
+        formatTL(carry) +
+        "</b> | Giren: <b>" +
         formatTL(secIn) +
-        "</b> | Giden / Çıkış: <b>" +
+        "</b> | Çıkan: <b>" +
         formatTL(secOut) +
-        "</b> | Net: <b>" +
-        formatTL(secIn - secOut) +
-        "</b></p><table><thead><tr><th>Tarih</th><th>Hesap</th><th>Cari</th><th>Açıklama</th><th>Tutar</th></tr></thead><tbody>" +
-        tr +
-        "</tbody></table><script>window.print()<" +
+        "</b> | Dönem Sonu Bakiye: <b>" +
+        formatTL(closeBalance) +
+        "</b></p><table><thead><tr>" +
+        heads +
+        "</tr></thead><tbody>" +
+        body +
+        "</tbody><tfoot>" +
+        foot +
+        "</tfoot></table><script>window.print()<" +
         "/script></body></html>",
     );
     w.document.close();
+  }
+
+  /** CSV indirme: tablo ile aynı kolonlar, BOM + ';' ayracı ile Excel uyumlu. */
+  function exportCsv() {
+    const head = [
+      "Tarih",
+      "Hesap",
+      "Tür / Başlık",
+      "Cari (Müşteri / Tedarikçi)",
+      "Açıklama",
+      "Giren (₺)",
+      "Çıkan (₺)",
+      "Yürüyen Bakiye (₺)",
+    ];
+    const list: (string | number)[][] = [];
+    if (showCarry) {
+      list.push([
+        dateFrom ? formatDate(dateFrom) + " öncesi" : "",
+        "",
+        "Devreden Bakiye",
+        "",
+        "",
+        "",
+        "",
+        carry,
+      ]);
+    }
+    for (const m of rows) {
+      list.push([
+        formatDateTime(m.created_at),
+        accountMap.get(m.account_id)?.name || "",
+        lineTitle(m),
+        partyNameForMove(m),
+        lineNote(m),
+        m.direction === "in" ? m.amount : "",
+        m.direction === "out" ? m.amount : "",
+        runById.get(m.id) ?? carry,
+      ]);
+    }
+    list.push(["", "", "Dönem Toplamı", "", "", secIn, secOut, closeBalance]);
+    const suffix = (dateFrom ? "_" + dateFrom : "") + (dateTo ? "_" + dateTo : "");
+    downloadCsv(`kasa-hareketleri${suffix}.csv`, head, list);
   }
 
   function startNew() {
@@ -443,6 +556,12 @@ export function CashWorkspace() {
   }
 
   function startEdit(m: Movement) {
+    // Personel/ortak ödemeleri kasa ekranından düzenlenemez: kişi bakiyesi,
+    // avans ve kasa satırı birlikte iptal edilmelidir (tek DB işlemi).
+    if (isPayrollCashRef(m.ref_type)) {
+      toast.error(PAYROLL_CASH_LOCK_NOTE);
+      return;
+    }
     setEditing(m);
     const base: FinanceEntryValues = {
       ...emptyForm,
@@ -762,6 +881,8 @@ export function CashWorkspace() {
   /** Düzenleme: bağlı kayıtta hesap / yön / cari değişimi iptal + yeniden kayıt ile yapılır. */
   async function saveEdit(amount: number) {
     const m = editing!;
+    // Savunma katmanı: kilitli satır düzenleme akışına hiç girmemeli.
+    if (isPayrollCashRef(m.ref_type)) throw new Error(PAYROLL_CASH_LOCK_NOTE);
     const category = resolveCategory(form);
     const note = form.description.trim() || category;
     const refType = m.ref_type ?? "";
@@ -847,6 +968,12 @@ export function CashWorkspace() {
 
   async function remove() {
     if (!deleting) return;
+    if (isPayrollCashRef(deleting.ref_type)) {
+      // Kasa satırı tek başına silinemez; kişi bakiyesi ve avans da düzelmeli.
+      toast.error(PAYROLL_CASH_LOCK_NOTE);
+      setDeleting(null);
+      return;
+    }
     setBusy(true);
     try {
       const { error } = await revise(deleting, true);
@@ -1078,236 +1205,305 @@ export function CashWorkspace() {
         ))}
       {showLedger && (
         <>
-      <MoneyTotals
-        values={[
-          [
-            section === "bank" ? "Gelen Havale Toplamı" : "Giriş / Tahsilat Toplamı",
-            formatTL(secIn),
-          ],
-          [section === "bank" ? "Giden Havale Toplamı" : "Çıkış / Ödeme Toplamı", formatTL(secOut)],
-          ["Net Fark (Gelen − Giden)", formatTL(secIn - secOut)],
-          ["Listelenen Hareket Sayısı", String(rows.length)],
-        ]}
-      />
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-display text-xl font-semibold">
-          {sections.find((s) => s.key === section)?.label} hareketleri
-        </h2>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={printStatement}>
-            <Printer className="h-4 w-4" />
-            Ekstre Yazdır
-          </Button>
-          <Select
-            value={accountFilter}
-            onValueChange={(v) => {
-              setAccountFilter(v);
-              setPage(0);
-            }}
-          >
-            <SelectTrigger className="w-48" aria-label="Hesap filtresi">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Tüm hesaplar</SelectItem>
-              {selectedAccounts.map((a) => (
-                <SelectItem key={a.id} value={a.id}>
-                  {a.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          {canWrite && (
-            <Button onClick={startNew} disabled={accounts.isPending || error}>
-              <Plus />
-              Hareket ekle
-            </Button>
-          )}
-        </div>
-      </div>
-      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="relative lg:col-span-2">
-          <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-          <Input
-            className="pl-8"
-            placeholder="Akıllı arama: cari, açıklama, başlık, belge no veya tutar…"
-            value={searchText}
-            onChange={(e) => {
-              setSearchText(e.target.value);
-              setPage(0);
-            }}
+          <MoneyTotals
+            values={[
+              [
+                section === "bank" ? "Gelen Havale Toplamı" : "Giriş / Tahsilat Toplamı",
+                formatTL(secIn),
+              ],
+              [
+                section === "bank" ? "Giden Havale Toplamı" : "Çıkış / Ödeme Toplamı",
+                formatTL(secOut),
+              ],
+              ["Net Fark (Gelen − Giden)", formatTL(secIn - secOut)],
+              ["Listelenen Hareket Sayısı", String(rows.length)],
+            ]}
           />
-        </div>
-        <Input
-          type="date"
-          aria-label="Başlangıç tarihi"
-          value={dateFrom}
-          onChange={(e) => {
-            setDateFrom(e.target.value);
-            setPage(0);
-          }}
-        />
-        <div className="flex gap-1">
-          <Input
-            type="date"
-            aria-label="Bitiş tarihi"
-            value={dateTo}
-            onChange={(e) => {
-              setDateTo(e.target.value);
-              setPage(0);
-            }}
-          />
-          {(searchText || dateFrom || dateTo || onlyPartyMoves) && (
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => {
-                setSearchText("");
-                setDateFrom("");
-                setDateTo("");
-                setOnlyPartyMoves(false);
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="font-display text-xl font-semibold">
+              {sections.find((s) => s.key === section)?.label} hareketleri
+            </h2>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" onClick={exportCsv} disabled={!rows.length && !showCarry}>
+                <Download className="h-4 w-4" />
+                CSV İndir
+              </Button>
+              <Button variant="outline" onClick={printStatement}>
+                <Printer className="h-4 w-4" />
+                Ekstre Yazdır
+              </Button>
+              <Select
+                value={accountFilter}
+                onValueChange={(v) => {
+                  setAccountFilter(v);
+                  setPage(0);
+                }}
+              >
+                <SelectTrigger className="w-48" aria-label="Hesap filtresi">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Tüm hesaplar</SelectItem>
+                  {selectedAccounts.map((a) => (
+                    <SelectItem key={a.id} value={a.id}>
+                      {a.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {canWrite && (
+                <Button onClick={startNew} disabled={accounts.isPending || error}>
+                  <Plus />
+                  Hareket ekle
+                </Button>
+              )}
+            </div>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="relative lg:col-span-2">
+              <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+              <Input
+                className="pl-8"
+                placeholder="Akıllı arama: cari, açıklama, başlık, belge no veya tutar…"
+                value={searchText}
+                onChange={(e) => {
+                  setSearchText(e.target.value);
+                  setPage(0);
+                }}
+              />
+            </div>
+            <Input
+              type="date"
+              aria-label="Başlangıç tarihi"
+              value={dateFrom}
+              onChange={(e) => {
+                setDateFrom(e.target.value);
                 setPage(0);
               }}
-            >
-              <X className="h-4 w-4" />
-            </Button>
-          )}
-        </div>
-      </div>
-      <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
-        <input
-          type="checkbox"
-          checked={hasDate || onlyPartyMoves}
-          disabled={hasDate}
-          onChange={(e) => {
-            setOnlyPartyMoves(e.target.checked);
-            setPage(0);
-          }}
-        />
-        <span>
-          Sadece carisi (müşteri / tedarikçi) olan işlemleri göster{" "}
-          {hasDate ? "(tarih seçiliyken otomatik aktif)" : ""}
-        </span>
-      </label>
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Tarih</TableHead>
-            <TableHead>Hesap</TableHead>
-            <TableHead>Tür / Başlık</TableHead>
-            <TableHead>Cari (Müşteri / Tedarikçi)</TableHead>
-            <TableHead>Açıklama / Vade</TableHead>
-            <TableHead className="text-right">Tutar</TableHead>
-            {canWrite && <TableHead className="text-right">İşlemler</TableHead>}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {visible.map((m) => (
-            <TableRow key={m.id}>
-              <TableCell className="whitespace-nowrap">{formatDateTime(m.created_at)}</TableCell>
-              <TableCell>
-                <Link
-                  to="/kasa-ekstre/$id"
-                  params={{ id: m.account_id }}
-                  className="underline-offset-2 hover:underline"
+            />
+            <div className="flex gap-1">
+              <Input
+                type="date"
+                aria-label="Bitiş tarihi"
+                value={dateTo}
+                onChange={(e) => {
+                  setDateTo(e.target.value);
+                  setPage(0);
+                }}
+              />
+              {(searchText || dateFrom || dateTo || onlyPartyMoves) && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => {
+                    setSearchText("");
+                    setDateFrom("");
+                    setDateTo("");
+                    setOnlyPartyMoves(false);
+                    setPage(0);
+                  }}
                 >
-                  {accountMap.get(m.account_id)?.name}
-                </Link>
-              </TableCell>
-              <TableCell>
-                <div>{transferLabelFor(m) || moveKindLabel(m)}</div>
-                <div className="text-xs text-muted-foreground">
-                  {transferLabelFor(m) ? moveKindLabel(m) + " · " + (m.category ?? "") : m.category}
-                </div>
-              </TableCell>
-              <TableCell>{partyNameForMove(m)}</TableCell>
-              <TableCell className="max-w-60 whitespace-normal break-words">
-                {transferLabelFor(m) ? (
-                  <>
-                    <div className="font-medium">{transferLabelFor(m)}</div>
-                    <div className="text-xs text-muted-foreground">
-                      Karşı hesap: {transferCounterpartName(m) || "—"}
-                    </div>
-                  </>
-                ) : null}
-                {cleanMoveDesc(m.description) ? (
-                  <div>{cleanMoveDesc(m.description)}</div>
-                ) : transferLabelFor(m) ? null : (
-                  <div>—</div>
-                )}
-                {m.document_no && (
-                  <div className="text-xs text-muted-foreground">{m.document_no}</div>
-                )}
-                {m.due_date && (
-                  <div className="text-xs text-muted-foreground">
-                    Vade: {formatDate(m.due_date)}
-                  </div>
-                )}
-              </TableCell>
-              <TableCell
-                className={
-                  "whitespace-nowrap text-right font-medium " +
-                  (m.direction === "in" ? "text-primary" : "text-destructive")
-                }
-              >
-                {m.direction === "in" ? "+" : "−"}
-                {formatTL(m.amount)}
-              </TableCell>
-              {canWrite && (
-                <TableCell>
-                  <div className="flex justify-end gap-1">
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label="Hareketi düzenle"
-                      title="Hareketi düzenle"
-                      onClick={() => startEdit(m)}
-                    >
-                      <Pencil />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label="Hareketi sil"
-                      title="Hareketi sil"
-                      onClick={() => setDeleting(m)}
-                    >
-                      <Trash2 className="text-destructive" />
-                    </Button>
-                  </div>
-                </TableCell>
+                  <X className="h-4 w-4" />
+                </Button>
               )}
-            </TableRow>
-          ))}
-          {!visible.length && (
-            <TableRow>
-              <TableCell
-                colSpan={canWrite ? 7 : 6}
-                className="py-8 text-center text-muted-foreground"
+            </div>
+          </div>
+          <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+            <input
+              type="checkbox"
+              checked={hasDate || onlyPartyMoves}
+              disabled={hasDate}
+              onChange={(e) => {
+                setOnlyPartyMoves(e.target.checked);
+                setPage(0);
+              }}
+            />
+            <span>
+              Sadece carisi (müşteri / tedarikçi) olan işlemleri göster{" "}
+              {hasDate ? "(tarih seçiliyken otomatik aktif)" : ""}
+            </span>
+          </label>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Tarih</TableHead>
+                <TableHead>Hesap</TableHead>
+                <TableHead>Tür / Başlık</TableHead>
+                <TableHead>Cari (Müşteri / Tedarikçi)</TableHead>
+                <TableHead>Açıklama / Vade</TableHead>
+                <TableHead className="text-right">Giren (₺)</TableHead>
+                <TableHead className="text-right">Çıkan (₺)</TableHead>
+                <TableHead className="text-right">Bakiye (₺)</TableHead>
+                {canWrite && <TableHead className="text-right">İşlemler</TableHead>}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {showCarry && (
+                <TableRow className="bg-muted/40 hover:bg-muted/40">
+                  <TableCell colSpan={5} className="text-sm text-muted-foreground">
+                    Devreden Bakiye
+                    {dateFrom ? ` (${formatDate(dateFrom)} öncesi)` : " (önceki hareketler)"}
+                  </TableCell>
+                  <TableCell className="text-right text-muted-foreground">—</TableCell>
+                  <TableCell className="text-right text-muted-foreground">—</TableCell>
+                  <TableCell className={balanceTone(carry)}>{formatTL(carry)}</TableCell>
+                  {canWrite && <TableCell />}
+                </TableRow>
+              )}
+              {visible.map((m) => (
+                <TableRow key={m.id}>
+                  <TableCell className="whitespace-nowrap">
+                    {formatDateTime(m.created_at)}
+                  </TableCell>
+                  <TableCell>
+                    <Link
+                      to="/kasa-ekstre/$id"
+                      params={{ id: m.account_id }}
+                      className="underline-offset-2 hover:underline"
+                    >
+                      {accountMap.get(m.account_id)?.name}
+                    </Link>
+                  </TableCell>
+                  <TableCell>
+                    <div>{transferLabelFor(m) || moveKindLabel(m)}</div>
+                    <div className="text-xs text-muted-foreground">
+                      {transferLabelFor(m)
+                        ? moveKindLabel(m) + " · " + (m.category ?? "")
+                        : m.category}
+                    </div>
+                  </TableCell>
+                  <TableCell>{partyNameForMove(m)}</TableCell>
+                  <TableCell className="max-w-60 whitespace-normal break-words">
+                    {transferLabelFor(m) ? (
+                      <>
+                        <div className="font-medium">{transferLabelFor(m)}</div>
+                        <div className="text-xs text-muted-foreground">
+                          Karşı hesap: {transferCounterpartName(m) || "—"}
+                        </div>
+                      </>
+                    ) : null}
+                    {cleanMoveDesc(m.description) ? (
+                      <div>{cleanMoveDesc(m.description)}</div>
+                    ) : transferLabelFor(m) ? null : (
+                      <div>—</div>
+                    )}
+                    {m.document_no && (
+                      <div className="text-xs text-muted-foreground">{m.document_no}</div>
+                    )}
+                    {m.due_date && (
+                      <div className="text-xs text-muted-foreground">
+                        Vade: {formatDate(m.due_date)}
+                      </div>
+                    )}
+                  </TableCell>
+                  <TableCell
+                    className={
+                      "whitespace-nowrap text-right tabular-nums " +
+                      (m.direction === "in" ? "font-medium text-success" : "text-muted-foreground")
+                    }
+                  >
+                    {m.direction === "in" ? formatTL(m.amount) : "—"}
+                  </TableCell>
+                  <TableCell
+                    className={
+                      "whitespace-nowrap text-right tabular-nums " +
+                      (m.direction === "out"
+                        ? "font-medium text-destructive"
+                        : "text-muted-foreground")
+                    }
+                  >
+                    {m.direction === "out" ? formatTL(m.amount) : "—"}
+                  </TableCell>
+                  <TableCell className={balanceTone(runById.get(m.id) ?? carry)}>
+                    {formatTL(runById.get(m.id) ?? carry)}
+                  </TableCell>
+                  {canWrite && (
+                    <TableCell>
+                      <div className="flex justify-end gap-1">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label="Hareketi düzenle"
+                          title={
+                            isPayrollCashRef(m.ref_type)
+                              ? PAYROLL_CASH_LOCK_NOTE
+                              : "Hareketi düzenle"
+                          }
+                          disabled={isPayrollCashRef(m.ref_type)}
+                          onClick={() => startEdit(m)}
+                        >
+                          <Pencil />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label="Hareketi sil"
+                          title={
+                            isPayrollCashRef(m.ref_type) ? PAYROLL_CASH_LOCK_NOTE : "Hareketi sil"
+                          }
+                          disabled={isPayrollCashRef(m.ref_type)}
+                          onClick={() => setDeleting(m)}
+                        >
+                          <Trash2 className="text-destructive" />
+                        </Button>
+                      </div>
+                    </TableCell>
+                  )}
+                </TableRow>
+              ))}
+              {!visible.length && (
+                <TableRow>
+                  <TableCell
+                    colSpan={canWrite ? 9 : 8}
+                    className="py-8 text-center text-muted-foreground"
+                  >
+                    {moves.isPending || accounts.isPending
+                      ? "Yükleniyor…"
+                      : "Bu başlıkta hareket yok."}
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+            <TableFooter>
+              <TableRow>
+                <TableCell colSpan={5} className="text-sm">
+                  Dönem Toplamı ({rows.length} hareket)
+                </TableCell>
+                <TableCell className="whitespace-nowrap text-right font-semibold tabular-nums text-success">
+                  {formatTL(secIn)}
+                </TableCell>
+                <TableCell className="whitespace-nowrap text-right font-semibold tabular-nums text-destructive">
+                  {formatTL(secOut)}
+                </TableCell>
+                <TableCell className={balanceTone(closeBalance)}>
+                  {formatTL(closeBalance)}
+                </TableCell>
+                {canWrite && <TableCell />}
+              </TableRow>
+            </TableFooter>
+          </Table>
+          <p className="text-xs text-muted-foreground">
+            Giren / Çıkan kolonları hareketin yönünü, Bakiye kolonu seçili başlıktaki hareketlerin
+            yürüyen toplamını gösterir. Devreden bakiye, seçili başlangıç tarihinden önceki net
+            toplamdır; dönem toplamı satırı yalnızca listelenen hareketleri kapsar.
+          </p>
+          {rows.length > 50 && (
+            <div className="flex items-center justify-end gap-3">
+              <Button variant="outline" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>
+                Önceki
+              </Button>
+              <span className="text-sm">
+                {page + 1} / {Math.ceil(rows.length / 50)}
+              </span>
+              <Button
+                variant="outline"
+                disabled={(page + 1) * 50 >= rows.length}
+                onClick={() => setPage((p) => p + 1)}
               >
-                {moves.isPending || accounts.isPending ? "Yükleniyor…" : "Bu başlıkta hareket yok."}
-              </TableCell>
-            </TableRow>
+                Sonraki
+              </Button>
+            </div>
           )}
-        </TableBody>
-      </Table>
-      {rows.length > 50 && (
-        <div className="flex items-center justify-end gap-3">
-          <Button variant="outline" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>
-            Önceki
-          </Button>
-          <span className="text-sm">
-            {page + 1} / {Math.ceil(rows.length / 50)}
-          </span>
-          <Button
-            variant="outline"
-            disabled={(page + 1) * 50 >= rows.length}
-            onClick={() => setPage((p) => p + 1)}
-          >
-            Sonraki
-          </Button>
-        </div>
-      )}
         </>
       )}
       {canWrite && section === "manage" && (
@@ -1320,146 +1516,148 @@ export function CashWorkspace() {
             </p>
           </div>
           <div className="grid gap-6 lg:grid-cols-2">
-          <div className="space-y-4">
-            <form onSubmit={addAccount} className="space-y-3">
-              <h2 className="font-semibold">Yeni hesap</h2>
-              <Input
-                aria-label="Hesap adı"
-                required
-                maxLength={120}
-                placeholder="Hesap adı"
-                value={accountForm.name}
-                onChange={(e) => setAccountForm({ ...accountForm, name: e.target.value })}
-              />
-              <Select
-                value={accountForm.kind}
-                onValueChange={(kind) => setAccountForm({ ...accountForm, kind })}
-              >
-                <SelectTrigger aria-label="Hesap türü">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {Object.entries(CASH_ACCOUNT_LABELS).map(([key, name]) => (
-                    <SelectItem key={key} value={key}>
-                      {name}
-                    </SelectItem>
+            <div className="space-y-4">
+              <form onSubmit={addAccount} className="space-y-3">
+                <h2 className="font-semibold">Yeni hesap</h2>
+                <Input
+                  aria-label="Hesap adı"
+                  required
+                  maxLength={120}
+                  placeholder="Hesap adı"
+                  value={accountForm.name}
+                  onChange={(e) => setAccountForm({ ...accountForm, name: e.target.value })}
+                />
+                <Select
+                  value={accountForm.kind}
+                  onValueChange={(kind) => setAccountForm({ ...accountForm, kind })}
+                >
+                  <SelectTrigger aria-label="Hesap türü">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(CASH_ACCOUNT_LABELS).map(([key, name]) => (
+                      <SelectItem key={key} value={key}>
+                        {name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Button type="submit" variant="outline" disabled={busy}>
+                  <Plus />
+                  Hesap ekle
+                </Button>
+              </form>
+              <div className="space-y-2">
+                <h2 className="font-semibold">Hesap yönetimi</h2>
+                <p className="text-sm text-muted-foreground">
+                  Ad ve tür düzenlenebilir; bakiye ve geçmiş hareketler değişmez.
+                </p>
+                <ul className="divide-y rounded-lg border">
+                  {(accounts.data ?? []).map((a) => (
+                    <li key={a.id} className="flex items-center justify-between gap-2 px-3 py-2">
+                      <div className="min-w-0">
+                        <div className="truncate font-medium">
+                          {a.name}
+                          {a.active ? "" : " · Pasif"}
+                        </div>
+                        <div className="text-xs text-muted-foreground">
+                          {CASH_ACCOUNT_LABELS[a.kind]} · {formatTL(a.balance)} ·{" "}
+                          {accountUsage(a.id)} hareket
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 gap-1">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          aria-label={a.name + " hesabını düzenle"}
+                          title="Hesabı düzenle"
+                          onClick={() =>
+                            setAccountDialog({ account: a, name: a.name, kind: a.kind })
+                          }
+                        >
+                          <Pencil />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          aria-label={a.name + " hesabını sil"}
+                          title="Hesabı sil / pasife al"
+                          onClick={() => setDeletingAccount(a)}
+                        >
+                          <Trash2 className="text-destructive" />
+                        </Button>
+                      </div>
+                    </li>
                   ))}
-                </SelectContent>
-              </Select>
-              <Button type="submit" variant="outline" disabled={busy}>
-                <Plus />
-                Hesap ekle
-              </Button>
-            </form>
-            <div className="space-y-2">
-              <h2 className="font-semibold">Hesap yönetimi</h2>
-              <p className="text-sm text-muted-foreground">
-                Ad ve tür düzenlenebilir; bakiye ve geçmiş hareketler değişmez.
-              </p>
-              <ul className="divide-y rounded-lg border">
-                {(accounts.data ?? []).map((a) => (
-                  <li key={a.id} className="flex items-center justify-between gap-2 px-3 py-2">
-                    <div className="min-w-0">
-                      <div className="truncate font-medium">
-                        {a.name}
-                        {a.active ? "" : " · Pasif"}
-                      </div>
-                      <div className="text-xs text-muted-foreground">
-                        {CASH_ACCOUNT_LABELS[a.kind]} · {formatTL(a.balance)} · {accountUsage(a.id)}{" "}
-                        hareket
-                      </div>
-                    </div>
-                    <div className="flex shrink-0 gap-1">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        aria-label={a.name + " hesabını düzenle"}
-                        title="Hesabı düzenle"
-                        onClick={() => setAccountDialog({ account: a, name: a.name, kind: a.kind })}
+                  {!accounts.data?.length && (
+                    <li className="px-3 py-2 text-sm text-muted-foreground">Hesap yok.</li>
+                  )}
+                </ul>
+              </div>
+            </div>
+            <div className="space-y-4">
+              <form onSubmit={addCategory} className="space-y-3">
+                <h2 className="font-semibold">Gider başlıkları</h2>
+                <p className="text-sm text-muted-foreground">
+                  Kendi eklediğiniz başlıklar düzenlenebilir ve silinebilir; varsayılan başlıklar
+                  yalnızca listelenir.
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {catNames.map((name) => {
+                    const custom = (categories.data ?? []).some((c) => c.name === name);
+                    return (
+                      <span
+                        key={name}
+                        className="inline-flex items-center gap-1 rounded-full border bg-muted/40 px-2 py-0.5 text-xs"
                       >
-                        <Pencil />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        aria-label={a.name + " hesabını sil"}
-                        title="Hesabı sil / pasife al"
-                        onClick={() => setDeletingAccount(a)}
-                      >
-                        <Trash2 className="text-destructive" />
-                      </Button>
-                    </div>
-                  </li>
-                ))}
-                {!accounts.data?.length && (
-                  <li className="px-3 py-2 text-sm text-muted-foreground">Hesap yok.</li>
-                )}
-              </ul>
+                        {name}
+                        {custom ? (
+                          <>
+                            <button
+                              type="button"
+                              aria-label={name + " başlığını düzenle"}
+                              title="Başlığı düzenle"
+                              className="text-muted-foreground hover:text-foreground"
+                              onClick={() => setCategoryDialog({ name, next: name })}
+                            >
+                              <Pencil className="h-3 w-3" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={name + " başlığını sil"}
+                              title="Başlığı sil"
+                              className="text-destructive"
+                              onClick={() => setDeletingCategory(name)}
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          </>
+                        ) : (
+                          <span className="text-muted-foreground" title="Varsayılan başlık">
+                            ·
+                          </span>
+                        )}
+                      </span>
+                    );
+                  })}
+                </div>
+                <Input
+                  aria-label="Yeni gider başlığı"
+                  required
+                  maxLength={80}
+                  placeholder="Yeni gider başlığı"
+                  value={categoryName}
+                  onChange={(e) => setCategoryName(e.target.value)}
+                />
+                <Button type="submit" variant="outline" disabled={busy}>
+                  <Plus />
+                  Başlık ekle
+                </Button>
+              </form>
             </div>
           </div>
-          <div className="space-y-4">
-            <form onSubmit={addCategory} className="space-y-3">
-              <h2 className="font-semibold">Gider başlıkları</h2>
-              <p className="text-sm text-muted-foreground">
-                Kendi eklediğiniz başlıklar düzenlenebilir ve silinebilir; varsayılan başlıklar
-                yalnızca listelenir.
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                {catNames.map((name) => {
-                  const custom = (categories.data ?? []).some((c) => c.name === name);
-                  return (
-                    <span
-                      key={name}
-                      className="inline-flex items-center gap-1 rounded-full border bg-muted/40 px-2 py-0.5 text-xs"
-                    >
-                      {name}
-                      {custom ? (
-                        <>
-                          <button
-                            type="button"
-                            aria-label={name + " başlığını düzenle"}
-                            title="Başlığı düzenle"
-                            className="text-muted-foreground hover:text-foreground"
-                            onClick={() => setCategoryDialog({ name, next: name })}
-                          >
-                            <Pencil className="h-3 w-3" />
-                          </button>
-                          <button
-                            type="button"
-                            aria-label={name + " başlığını sil"}
-                            title="Başlığı sil"
-                            className="text-destructive"
-                            onClick={() => setDeletingCategory(name)}
-                          >
-                            <Trash2 className="h-3 w-3" />
-                          </button>
-                        </>
-                      ) : (
-                        <span className="text-muted-foreground" title="Varsayılan başlık">
-                          ·
-                        </span>
-                      )}
-                    </span>
-                  );
-                })}
-              </div>
-              <Input
-                aria-label="Yeni gider başlığı"
-                required
-                maxLength={80}
-                placeholder="Yeni gider başlığı"
-                value={categoryName}
-                onChange={(e) => setCategoryName(e.target.value)}
-              />
-              <Button type="submit" variant="outline" disabled={busy}>
-                <Plus />
-                Başlık ekle
-              </Button>
-            </form>
-          </div>
-        </div>
         </div>
       )}
       <FinanceEntryDialog
