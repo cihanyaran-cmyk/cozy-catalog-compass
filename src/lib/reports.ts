@@ -46,6 +46,22 @@ export function downloadCsv(name: string, head: string[], rows: (string | number
   a.download = name; a.click();
 }
 
+/**
+ * Sayfa sayfa okuyarak tüm satırları getirir (PostgREST varsayılan satır sınırı).
+ * Yalnızca toplam gereken yerlerde ve kullanıcı raporu istediğinde çağrılmalıdır.
+ */
+export async function readPages<T>(
+  page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>,
+): Promise<T[]> {
+  const rows: T[] = [];
+  for (let offset = 0; ; offset += 1000) {
+    const { data, error } = await page(offset, offset + 999);
+    if (error) throw error;
+    rows.push(...(data ?? []));
+    if (!data || data.length < 1000) return rows;
+  }
+}
+
 /** Tahsilatları yönteme göre toplar; iptal edilenler ve müşteriye yapılan ödemeler (out) hariç. */
 export function collectionsByMethod(rows: { method: string; amount: number; direction: string; cancelled_at: string | null }[]) {
   const t = { cash: 0, card: 0, transfer: 0, other: 0 };

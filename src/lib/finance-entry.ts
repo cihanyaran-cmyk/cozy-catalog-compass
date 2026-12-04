@@ -5,7 +5,9 @@
  * hesap seçimi ve açıklama temizliği her yerde aynı sonucu verir.
  */
 
-export type FinanceMode = "in" | "out" | "virman" | "debit_note" | "credit_note";
+import { DEKONT_CATEGORIES, dekontCategoryOf, isDekontCategory, normalizeDekontKind } from "./dekont";
+
+export type FinanceMode = "in" | "out" | "virman" | "debit_note" | "credit_note" | "dekont";
 
 /** Veritabanında `cash` olarak saklanan kasa / banka uçları arayüzde `account` adını kullanır. */
 export type FinanceEndpointKind = "account" | "customer" | "supplier";
@@ -51,6 +53,7 @@ export const NO_PARTY = "none";
 export const FINANCE_MODE_LABELS: Record<FinanceMode, string> = {
   in: "Giriş / Tahsilat / Gelen Havale",
   out: "Çıkış / Gider / Ödeme / Giden Havale",
+  dekont: "Kasa / Banka Dekontu (Cari Gerekmez)",
   virman: "Virman (Kasa / Banka Transferi)",
   debit_note: "Borç Dekontu (Cari Borçlandırma)",
   credit_note: "Alacak Dekontu (Cari Alacaklandırma)",
@@ -60,12 +63,22 @@ export function isNoteMode(mode: FinanceMode) {
   return mode === "debit_note" || mode === "credit_note";
 }
 
+/** Kasa / banka dekontu: cari gerekmez, hesap bakiyesini `cash_movements` değiştirir. */
+export function isDekontMode(mode: FinanceMode) {
+  return mode === "dekont";
+}
+
 export function isCashFlowMode(mode: FinanceMode) {
-  return mode === "in" || mode === "out";
+  return mode === "in" || mode === "out" || isDekontMode(mode);
 }
 
 export function modeDirection(mode: FinanceMode): "in" | "out" {
   return mode === "in" ? "in" : "out";
+}
+
+/** Yönü kullanıcının seçtiği mod: dekontta giriş ve çıkış birlikte kullanılır. */
+export function hasDirectionChoice(mode: FinanceMode) {
+  return isDekontMode(mode);
 }
 
 export function hasParty(id: string | null | undefined): boolean {
@@ -100,6 +113,8 @@ export function resolveCategory(
   if (values.mode === "virman") return TRANSFER_CATEGORY;
   if (isNoteMode(values.mode)) return noteCategory(values.mode);
   const manual = (values.category ?? "").trim();
+  // Dekont başlıkları kapalı liste; tanınmayan / boş başlık nötr dekonta düşer.
+  if (isDekontMode(values.mode)) return dekontCategoryOf(normalizeDekontKind(manual));
   if (!manual || manual === TRANSFER_CATEGORY) return FALLBACK_CATEGORY;
   return manual;
 }
@@ -136,12 +151,16 @@ export function withPartyKind(
 
 /**
  * Başlık listesi: havale / tahsilat / ödeme kayıtlarında `Virman` başlığı sunulmaz,
- * virman kayıtlarında ise yalnızca `Virman` sunulur.
+ * virman kayıtlarında ise yalnızca `Virman` sunulur. Dekont kaydında cari
+ * başlıkları yerine yalnızca dekont türleri listelenir; tersine, dekont
+ * başlıkları giriş / çıkış kayıtlarında sunulmaz (dekont türü seçilmeden
+ * gider sayılmamaları ve cari hareketine karışmamaları için).
  */
 export function allowedCategories(mode: FinanceMode, categories: string[]): string[] {
+  if (isDekontMode(mode)) return [...DEKONT_CATEGORIES];
   const unique = Array.from(new Set(categories.map((c) => c.trim()).filter(Boolean)));
   if (mode === "virman") return [TRANSFER_CATEGORY];
-  return unique.filter((c) => c !== TRANSFER_CATEGORY);
+  return unique.filter((c) => c !== TRANSFER_CATEGORY && !isDekontCategory(c));
 }
 
 /** Veritabanındaki `cash` ucu arayüzde `account` olarak gösterilir. */

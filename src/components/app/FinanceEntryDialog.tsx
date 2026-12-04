@@ -19,10 +19,25 @@ import {
 import { Trash2 } from "lucide-react";
 import { CASH_ACCOUNT_LABELS } from "@/lib/cash-workspace";
 import {
+  DEKONT_KINDS,
+  DEKONT_KIND_LABELS,
+  dekontCategoryOf,
+  dekontDirection,
+  dekontNeedsDirection,
+  isDekontCategory,
+  normalizeDekontKind,
+  type DekontKind,
+} from "@/lib/dekont";
+import {
+  COLLECTION_CATEGORY,
+  FALLBACK_CATEGORY,
   FINANCE_MODE_LABELS,
   NO_PARTY,
   allowedCategories,
   derivedCategory,
+  hasDirectionChoice,
+  isCashFlowMode,
+  isDekontMode,
   isNoteMode,
   modeDirection,
   normalizeEndpointKind,
@@ -93,7 +108,7 @@ export function FinanceEntryDialog({
   customers,
   suppliers,
   categories,
-  modes = ["in", "out", "virman", "debit_note", "credit_note"],
+  modes = ["in", "out", "dekont", "virman", "debit_note", "credit_note"],
   lock,
   transferParties = false,
   busy = false,
@@ -105,13 +120,17 @@ export function FinanceEntryDialog({
 }: FinanceEntryDialogProps) {
   const mode = value.mode;
   const noteMode = isNoteMode(mode);
-  const cashFlow = mode === "in" || mode === "out";
+  const dekontMode = isDekontMode(mode);
+  const cashFlow = isCashFlowMode(mode);
   const partyType = partyKind(value);
-  const autoCategory = cashFlow ? derivedCategory(value) : null;
+  const autoCategory = cashFlow && !dekontMode ? derivedCategory(value) : null;
   const categoryOptions = allowedCategories(mode, categories);
   const category = cashFlow ? (autoCategory ?? resolveCategory(value)) : (categoryOptions[0] ?? "");
   const account = accounts.find((a) => a.id === value.account_id);
   const instrument = ["check", "note"].includes(account?.kind ?? "");
+  const dekontKind = normalizeDekontKind(value.category);
+  const dekontPair = dekontMode || isDekontCategory(value.category);
+  const showDirection = dekontMode && dekontNeedsDirection(dekontKind);
   const endpointKinds: ("account" | "customer" | "supplier")[] = transferParties
     ? ["account", "customer", "supplier"]
     : ["account"];
@@ -122,7 +141,8 @@ export function FinanceEntryDialog({
     const next: FinanceEntryValues = {
       ...value,
       mode: nextMode,
-      direction: modeDirection(nextMode),
+      // Dekontta giriş ve çıkış birlikte kullanılır: seçili yön korunur.
+      direction: hasDirectionChoice(nextMode) ? value.direction : modeDirection(nextMode),
     };
     if (nextMode === "virman" && !transferParties) {
       next.source_kind = "account";
@@ -130,7 +150,27 @@ export function FinanceEntryDialog({
       next.source_id = value.source_kind === "account" ? value.source_id : "";
       next.target_id = value.target_kind === "account" ? value.target_id : "";
     }
+    if (isDekontMode(nextMode)) {
+      // Dekont cari gerektirmez: cari bağlantısı ve otomatik başlık temizlenir.
+      next.customer_id = NO_PARTY;
+      next.supplier_id = NO_PARTY;
+      next.out_party_kind = "none";
+      if (!isDekontCategory(next.category)) {
+        next.category = dekontCategoryOf(next.direction === "in" ? "incoming" : "outgoing");
+      }
+    } else if (isDekontCategory(next.category)) {
+      // Dekont başlığı cari işlem listesinde görünmez; yön varsayılanına dönülür.
+      next.category = next.direction === "in" ? COLLECTION_CATEGORY : FALLBACK_CATEGORY;
+    }
     onChange({ ...next, category: resolveCategory(next) });
+  }
+
+  function changeDekontKind(kind: DekontKind) {
+    const fixed = dekontDirection(kind);
+    set({
+      category: dekontCategoryOf(kind),
+      ...(fixed ? { direction: fixed } : {}),
+    });
   }
 
   function changeCustomer(customerId: string) {
@@ -315,28 +355,82 @@ export function FinanceEntryDialog({
                     options={accountOptions}
                   />
                 </div>
-                <div className="space-y-1">
-                  <Label>Başlık / Kategori</Label>
-                  <Select
-                    value={category}
-                    disabled={Boolean(busy || Boolean(autoCategory))}
-                    onValueChange={(next) => set({ category: next })}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Başlık seçin" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {(autoCategory && !categoryOptions.includes(autoCategory)
-                        ? [autoCategory, ...categoryOptions]
-                        : categoryOptions
-                      ).map((c) => (
-                        <SelectItem key={c} value={c}>
-                          {c}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+                {!dekontMode && (
+                  <div className="space-y-1">
+                    <Label>Başlık / Kategori</Label>
+                    <Select
+                      value={category}
+                      disabled={Boolean(busy || Boolean(autoCategory))}
+                      onValueChange={(next) => set({ category: next })}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Başlık seçin" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {(autoCategory && !categoryOptions.includes(autoCategory)
+                          ? [autoCategory, ...categoryOptions]
+                          : categoryOptions
+                        ).map((c) => (
+                          <SelectItem key={c} value={c}>
+                            {c}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+                {dekontMode && (
+                  <>
+                    <div className="space-y-1">
+                      <Label>Dekont türü</Label>
+                      <Select
+                        value={dekontKind}
+                        disabled={Boolean(busy || lock?.mode)}
+                        onValueChange={(v) => changeDekontKind(v as DekontKind)}
+                      >
+                        <SelectTrigger aria-label="Dekont türü">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {DEKONT_KINDS.map((kind) => (
+                            <SelectItem key={kind} value={kind}>
+                              {DEKONT_KIND_LABELS[kind]}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    {showDirection && (
+                      <div className="space-y-1">
+                        <Label>Hareket yönü</Label>
+                        <Select
+                          value={value.direction}
+                          disabled={Boolean(busy)}
+                          onValueChange={(v) => set({ direction: v as "in" | "out" })}
+                        >
+                          <SelectTrigger aria-label="Hareket yönü">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="in">Giriş (hesaba para girer)</SelectItem>
+                            <SelectItem value="out">Çıkış (hesaptan para çıkar)</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    )}
+                    <div className="space-y-1">
+                      <Label htmlFor="dekont-no">Dekont / işlem no</Label>
+                      <Input
+                        id="dekont-no"
+                        maxLength={80}
+                        disabled={Boolean(busy)}
+                        placeholder="İsteğe bağlı (banka referansı)"
+                        value={value.document_no}
+                        onChange={(e) => set({ document_no: e.target.value })}
+                      />
+                    </div>
+                  </>
+                )}
                 {mode === "in" && (
                   <>
                     <div className="space-y-1">
@@ -411,24 +505,24 @@ export function FinanceEntryDialog({
                   </>
                 )}
                 {instrument && (
-                  <>
-                    <div className="space-y-1">
-                      <Label>Vade tarihi</Label>
-                      <Input
-                        type="date"
-                        value={value.due_date}
-                        onChange={(e) => set({ due_date: e.target.value })}
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <Label>Belge / çek no</Label>
-                      <Input
-                        maxLength={80}
-                        value={value.document_no}
-                        onChange={(e) => set({ document_no: e.target.value })}
-                      />
-                    </div>
-                  </>
+                  <div className="space-y-1">
+                    <Label>Vade tarihi</Label>
+                    <Input
+                      type="date"
+                      value={value.due_date}
+                      onChange={(e) => set({ due_date: e.target.value })}
+                    />
+                  </div>
+                )}
+                {(instrument || (dekontPair && !dekontMode)) && (
+                  <div className="space-y-1">
+                    <Label>{dekontPair ? "Dekont / işlem no" : "Belge / çek no"}</Label>
+                    <Input
+                      maxLength={80}
+                      value={value.document_no}
+                      onChange={(e) => set({ document_no: e.target.value })}
+                    />
+                  </div>
                 )}
               </>
             )}
@@ -472,6 +566,13 @@ export function FinanceEntryDialog({
           {autoCategory && !lock?.party && (
             <p className="text-xs text-muted-foreground">
               Seçilen cariye göre başlık otomatik “{autoCategory}” olarak atanır.
+            </p>
+          )}
+          {dekontMode && (
+            <p className="text-xs text-muted-foreground">
+              Dekont kaydı cari bakiyesi oluşturmaz; yalnızca seçilen kasa / banka hesabının
+              bakiyesini günceller. Kâr-zarar raporunda yalnızca “Banka masrafı / komisyon”
+              dekontu işletme gideri sayılır.
             </p>
           )}
           {hint}

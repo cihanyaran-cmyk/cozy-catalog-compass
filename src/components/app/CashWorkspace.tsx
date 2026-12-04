@@ -45,6 +45,7 @@ import {
   TRANSFER_CATEGORY,
   cleanEntryDescription,
   hasParty,
+  isDekontMode,
   isNoteMode,
   partyKind,
   resolveCategory,
@@ -54,6 +55,7 @@ import {
   type FinanceEntryValues,
   type FinanceMode,
 } from "@/lib/finance-entry";
+import { isDekontCategory } from "@/lib/dekont";
 import { formatTL, formatDate, formatDateTime } from "@/lib/format";
 import { PAYROLL_CASH_LOCK_NOTE, isPayrollCashRef } from "@/lib/payroll";
 import { downloadCsv } from "@/lib/reports";
@@ -402,17 +404,21 @@ export function CashWorkspace() {
     ? "Finansal İşlem Ekle"
     : isCashTransferEdit
       ? "Virmanı Düzenle"
-      : accountMap.get(editing.account_id)?.kind === "bank"
-        ? editing.direction === "in"
-          ? "Gelen Havale Düzenle"
-          : "Giden Havale Düzenle"
-        : editing.direction === "in"
-          ? "Giriş / Tahsilat Düzenle"
-          : "Çıkış / Ödeme Düzenle";
+      : isDekontCategory(editing.category)
+        ? "Kasa / Banka Dekontu Düzenle"
+        : accountMap.get(editing.account_id)?.kind === "bank"
+          ? editing.direction === "in"
+            ? "Gelen Havale Düzenle"
+            : "Giden Havale Düzenle"
+          : editing.direction === "in"
+            ? "Giriş / Tahsilat Düzenle"
+            : "Çıkış / Ödeme Düzenle";
   const dialogModes: FinanceMode[] | undefined = editing
     ? isCashTransferEdit
       ? ["virman"]
-      : ["in", "out"]
+      : isDekontCategory(editing.category)
+        ? ["dekont"]
+        : ["in", "out"]
     : undefined;
   const isInstrument = ["check", "note"].includes(accountMap.get(form.account_id)?.kind ?? "");
   const error = accounts.isError || moves.isError || suppliers.isError || categories.isError;
@@ -617,14 +623,18 @@ export function CashWorkspace() {
         : undefined;
     const partyName = partyNameForMove(m);
     const foundCustomer = (customers.data ?? []).find((c) => c.full_name === partyName);
+    // Dekont kaydı cari taşımaz: düzenleme dekont modunda ve başlığı korunarak açılır.
+    const dekont = isDekontCategory(m.category);
     const next: FinanceEntryValues = {
       ...base,
-      mode: m.direction === "in" ? "in" : "out",
+      mode: dekont ? "dekont" : m.direction === "in" ? "in" : "out",
       direction: m.direction === "in" ? "in" : "out",
-      customer_id:
-        linkedPayment?.customer_id ??
-        (m.direction === "in" ? (foundCustomer?.id ?? NO_PARTY) : NO_PARTY),
-      supplier_id: m.supplier_id ?? NO_PARTY,
+      category: dekont ? (m.category ?? "") : "",
+      customer_id: dekont
+        ? NO_PARTY
+        : (linkedPayment?.customer_id ??
+          (m.direction === "in" ? (foundCustomer?.id ?? NO_PARTY) : NO_PARTY)),
+      supplier_id: dekont ? NO_PARTY : (m.supplier_id ?? NO_PARTY),
       amount: String(m.amount),
       description: linkedPayment
         ? (linkedPayment.note ?? "")
@@ -849,6 +859,12 @@ export function CashWorkspace() {
   /** Yeni hareket: cari varsa cari kaydı, yoksa doğrudan kasa hareketi oluşur. */
   async function saveNew(amount: number) {
     const category = resolveCategory(form);
+    if (isDekontMode(form.mode)) {
+      // Dekont cari bakiyesi oluşturmaz: yalnızca kasa / banka hareketi yazılır.
+      await postCashMovement(amount, category);
+      toast.success("Dekont kaydedildi; kasa / banka bakiyesi güncellendi");
+      return;
+    }
     const customer = hasParty(form.customer_id)
       ? (customers.data ?? []).find((c) => c.id === form.customer_id)
       : undefined;

@@ -5,6 +5,7 @@ import {
   SUPPLIER_PAYMENT_CATEGORY,
   TRANSFER_CATEGORY,
 } from "./finance-entry";
+import { DEKONT_FALLBACK_CATEGORY, DEKONT_KIND_CATEGORIES } from "./dekont";
 import {
   expenseDate,
   expenseRowsOf,
@@ -58,6 +59,33 @@ describe("gider özeti süzgeci", () => {
     expect(isOperatingExpenseTitle(SUPPLIER_PAYMENT_CATEGORY)).toBe(false);
     expect(isOperatingExpenseTitle(TRANSFER_CATEGORY)).toBe(false);
     expect(isOperatingExpenseTitle(null)).toBe(true);
+  });
+});
+
+describe("dekont gider süzgeci", () => {
+  it("yalnızca banka masrafı / komisyon dekontunu gider sayar", () => {
+    expect(isExpenseRow(movement({ category: DEKONT_KIND_CATEGORIES.bank_fee }))).toBe(true);
+    expect(isOperatingExpenseTitle(DEKONT_KIND_CATEGORIES.bank_fee)).toBe(true);
+    expect(
+      isExpenseRow(movement({ category: DEKONT_KIND_CATEGORIES.incoming, direction: "out" })),
+    ).toBe(false);
+    expect(isExpenseRow(movement({ category: DEKONT_KIND_CATEGORIES.outgoing }))).toBe(false);
+    expect(isExpenseRow(movement({ category: DEKONT_KIND_CATEGORIES.opening }))).toBe(false);
+    expect(isExpenseRow(movement({ category: DEKONT_KIND_CATEGORIES.transfer }))).toBe(false);
+    expect(isExpenseRow(movement({ category: DEKONT_KIND_CATEGORIES.count }))).toBe(false);
+    expect(isExpenseRow(movement({ category: DEKONT_FALLBACK_CATEGORY }))).toBe(false);
+  });
+
+  it("gider özetinde dekontlardan yalnızca komisyon kalır", () => {
+    const rows = expenseRowsOf([
+      movement({ id: "komisyon", category: DEKONT_KIND_CATEGORIES.bank_fee, amount: 120.5 }),
+      movement({ id: "giden", category: DEKONT_KIND_CATEGORIES.outgoing, amount: 5000 }),
+      movement({ id: "acilis", category: DEKONT_KIND_CATEGORIES.opening, amount: 2500 }),
+      movement({ id: "sayim", category: DEKONT_KIND_CATEGORIES.count, amount: 300 }),
+      movement({ id: "kira", category: "Kira", amount: 1000 }),
+    ]);
+    expect(rows.map((row) => row.id)).toEqual(["komisyon", "kira"]);
+    expect(expenseTotals(rows)).toEqual({ count: 2, total: 1120.5 });
   });
 });
 

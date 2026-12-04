@@ -11,6 +11,7 @@ import {
   TRANSFER_CATEGORY,
   cleanEntryDescription,
 } from "./finance-entry";
+import { NON_OPERATING_DEKONT_CATEGORIES } from "./dekont";
 
 /** Rapora giren kasa hareketi (sorgu `cash_accounts(name)` ilişkisini de getirir). */
 export type ExpenseMovement = {
@@ -46,11 +47,17 @@ export function roundMoney(value: number): number {
   return Math.round(n * 100) / 100;
 }
 
-/** Gider sayılmayan başlıklar: cari hareketleri ve kasa/banka virmanları. */
+/**
+ * Gider sayılmayan başlıklar: cari hareketleri, kasa/banka virmanları ve
+ * gider olmayan dekont başlıkları (açılış / devir, virman, kasa sayım
+ * düzeltmesi, gelen-giden havale). Yalnızca `Banka masrafı / komisyon`
+ * dekontu işletme gideridir.
+ */
 export const NON_OPERATING_TITLES: ReadonlySet<string> = new Set([
   CUSTOMER_REFUND_CATEGORY,
   SUPPLIER_PAYMENT_CATEGORY,
   TRANSFER_CATEGORY,
+  ...NON_OPERATING_DEKONT_CATEGORIES,
 ]);
 
 /** Başlık işletme gideri mi? Cari hareketleri ve virman başlıkları gider değildir. */

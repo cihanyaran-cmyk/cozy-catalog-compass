@@ -88,8 +88,19 @@ export async function listPersonnel({
   return { rows: (data ?? []) as PersonnelRecord[], count: Number(count ?? 0) };
 }
 
+/**
+ * Tüm personel / ortak bakiyeleri (bilanço kalemi için). Yalnızca bakiye sütunu
+ * okunur, sayfa sayfa; kişi kartları ve hareketler çekilmez.
+ */
+export function listPersonnelBalances(): Promise<number[]> {
+  return readAllRows<{ balance: number | string | null }>((start, end) =>
+    api.from("personnel").select("balance").order("id").range(start, end),
+  ).then((rows) => rows.map((row) => Number(row.balance ?? 0)));
+}
+
 /** Seçilen kişinin tüm tahakkukları (kişi başına okuma, talep üzerine). */
 export function listAccruals(personnelId: string) {
+
   return readAllRows<AccrualRecord>((start, end) =>
     api
       .from("personnel_accruals")

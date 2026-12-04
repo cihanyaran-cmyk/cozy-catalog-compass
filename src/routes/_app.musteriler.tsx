@@ -88,13 +88,15 @@ function Customers() {
   for (const sale of orders.data ?? []) { if (!sale.customer_id || !visibleIds.has(sale.customer_id) || !inDayRange(sale.created_at, from, to)) continue; const items = sale.sale_items ?? []; const rawTotal = items.reduce((a, l) => a + Number(l.line_total ?? 0), 0); const rawOpen = items.reduce((a, l) => a + unshippedValue(l.quantity, l.shipped_qty, l.line_total), 0); const ratio = rawTotal > 0 ? Math.min(1, Math.max(0, rawOpen / rawTotal)) : 1; const open = roundMoney(Number(sale.total ?? 0) * ratio); if (open <= 0) continue; customerTotals.set(sale.customer_id, (customerTotals.get(sale.customer_id) ?? 0) + open); pendingTotal += open; }
   for (const [id, value] of customerTotals) customerTotals.set(id, roundMoney(value));
   pendingTotal = roundMoney(pendingTotal);
+  /** Kalan fark = net sipariş (sevk edilmemiş) − bu aralıkta alınan ödeme. */
+  const gapTotal = roundMoney(pendingTotal - collections.all.total);
   const totalsLoading = orders.isPending || payments.isPending || transfers.isPending || accounts.isPending || list.isPending;
   const totalsError = orders.isError || payments.isError || transfers.isError || accounts.isError || list.isError;
   const money = (value: number | undefined) => totalsError ? "—" : totalsLoading ? "…" : formatTL(value ?? 0);
   const archivedDeduction = new Map<string, number>(); for (const x of archivedSales.data ?? []) { if (x.customer_id) archivedDeduction.set(x.customer_id, roundMoney((archivedDeduction.get(x.customer_id) ?? 0) + Number(x.total ?? 0))); } const liveBal = (c: any) => roundMoney(Number(c.balance ?? 0) - (archivedDeduction.get(c.id) ?? 0)); const customerPay = (id: string): MethodTotals => collections.byCustomer.get(id) ?? { cash: 0, card: 0, transfer: 0, total: 0 };
   function exportCsv() {
-    const head = ["Ad Soyad", "Telefon", "E-posta", "Şehir", "Grup", "Bekleyen sipariş toplamı", "Alınan ödeme", "Nakit", "Kart", "Havale", "Bakiye"];
-    const lines = rows.map((c) => { const pay = customerPay(c.id); return [c.full_name, c.phone, c.email, c.city, groupName(c.group_id), customerTotals.get(c.id) ?? 0, pay.total, pay.cash, pay.card, pay.transfer, liveBal(c)].map(csvCell).join(";"); });
+    const head = ["Ad Soyad", "Telefon", "E-posta", "Şehir", "Grup", "Net sipariş", "Alınan ödeme", "Kalan fark", "Nakit", "Kart", "Havale", "Bakiye"];
+    const lines = rows.map((c) => { const pay = customerPay(c.id); const pending = customerTotals.get(c.id) ?? 0; return [c.full_name, c.phone, c.email, c.city, groupName(c.group_id), pending, pay.total, roundMoney(pending - pay.total), pay.cash, pay.card, pay.transfer, liveBal(c)].map(csvCell).join(";"); });
     const blob = new Blob(["\uFEFF" + [head.join(";"), ...lines].join("\n")], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "musteriler.csv"; a.click();
   }
@@ -122,8 +124,9 @@ function Customers() {
         </Select>
       </div>
       <MoneyTotals values={[
-        ["Bekleyen sipariş toplamı", money(pendingTotal)],
+        ["Net sipariş", money(pendingTotal)],
         ["Alınan ödeme", money(collections.all.total)],
+        ["Kalan fark", money(gapTotal)],
         ["Nakit", money(collections.all.cash)],
         ["Kart", money(collections.all.card)],
         ["Havale", money(collections.all.transfer)],
@@ -133,13 +136,14 @@ function Customers() {
         <Table fit className="table-auto">
           <TableHeader className="[&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:whitespace-nowrap [&_th]:bg-card"><TableRow>
             <TableHead>Hesap Kodu</TableHead><TableHead>Ad Soyad</TableHead><TableHead>Telefon</TableHead><TableHead className="hidden md:table-cell">Şehir</TableHead>
-            <TableHead className="hidden md:table-cell">Grup</TableHead><TableHead className="text-right">Bekleyen</TableHead><TableHead className="text-right">Ödeme</TableHead>
+            <TableHead className="hidden md:table-cell">Grup</TableHead><TableHead className="text-right">Net sipariş</TableHead><TableHead className="text-right">Alınan ödeme</TableHead>
+            <TableHead className="text-right">Kalan fark</TableHead>
             <TableHead className="text-right">Nakit</TableHead><TableHead className="text-right">Kart</TableHead><TableHead className="text-right">Havale</TableHead>
             <TableHead className="text-right">Bakiye</TableHead>
             <TableHead className="hidden lg:table-cell">Kayıt</TableHead>
           </TableRow></TableHeader>
           <TableBody>
-            {rows.length === 0 && <TableRow><TableCell colSpan={12} className="py-10 text-center text-muted-foreground">{list.isLoading ? "Yükleniyor…" : "Kayıt bulunamadı."}</TableCell></TableRow>}
+            {rows.length === 0 && <TableRow><TableCell colSpan={13} className="py-10 text-center text-muted-foreground">{list.isLoading ? "Yükleniyor…" : "Kayıt bulunamadı."}</TableCell></TableRow>}
             {rows.map((c) => { const pay = customerPay(c.id); return (
               <TableRow key={c.id}>
                 <TableCell className="whitespace-nowrap font-mono text-xs text-muted-foreground">{codeMap.get(c.id)}</TableCell><TableCell className="whitespace-nowrap font-medium"><Link to="/cari/$id" params={{ id: c.id }} className="hover:underline">{c.full_name}</Link></TableCell>
@@ -148,6 +152,7 @@ function Customers() {
                 <TableCell className="hidden whitespace-nowrap md:table-cell">{groupName(c.group_id)}</TableCell>
                 <TableCell className="whitespace-nowrap text-right tabular-nums">{money(customerTotals.get(c.id) ?? 0)}</TableCell>
                 <TableCell className="whitespace-nowrap text-right tabular-nums">{money(pay.total)}</TableCell>
+                <TableCell className="whitespace-nowrap text-right tabular-nums">{money(roundMoney((customerTotals.get(c.id) ?? 0) - pay.total))}</TableCell>
                 <TableCell className="whitespace-nowrap text-right tabular-nums">{money(pay.cash)}</TableCell>
                 <TableCell className="whitespace-nowrap text-right tabular-nums">{money(pay.card)}</TableCell>
                 <TableCell className="whitespace-nowrap text-right tabular-nums">{money(pay.transfer)}</TableCell>

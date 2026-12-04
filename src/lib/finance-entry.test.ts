@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { DEKONT_CATEGORIES, DEKONT_FALLBACK_CATEGORY, DEKONT_KIND_CATEGORIES } from "./dekont";
 import {
   COLLECTION_CATEGORY,
   CUSTOMER_REFUND_CATEGORY,
@@ -12,7 +13,11 @@ import {
   customerRefundLabel,
   denormalizeEndpointKind,
   derivedCategory,
+  hasDirectionChoice,
   hasParty,
+  isCashFlowMode,
+  isDekontMode,
+  modeDirection,
   normalizeEndpointKind,
   partyKind,
   resolveCategory,
@@ -75,6 +80,44 @@ describe("finans girişi başlıkları", () => {
     const values = { ...base, mode: "out" as const, customer_id: "c-1" };
     expect(derivedCategory(values)).toBe(CUSTOMER_REFUND_CATEGORY);
     expect(resolveCategory({ ...values, category: "Kira" })).toBe(CUSTOMER_REFUND_CATEGORY);
+  });
+});
+
+describe("kasa / banka dekontu", () => {
+  it("dekont modunda yalnızca dekont başlıkları sunulur", () => {
+    expect(allowedCategories("dekont", ["Kira", "Yakıt"])).toEqual([...DEKONT_CATEGORIES]);
+    expect(allowedCategories("dekont", [])).toEqual([...DEKONT_CATEGORIES]);
+  });
+
+  it("dekont başlıkları giriş / çıkış listesinde görünmez", () => {
+    expect(allowedCategories("in", [...DEKONT_CATEGORIES, "Kira"])).toEqual(["Kira"]);
+    expect(allowedCategories("out", [DEKONT_KIND_CATEGORIES.bank_fee, "Yakıt"])).toEqual(["Yakıt"]);
+  });
+
+  it("dekont başlığı kapalı listeden yazılır", () => {
+    expect(resolveCategory({ ...base, mode: "dekont" })).toBe(DEKONT_FALLBACK_CATEGORY);
+    expect(resolveCategory({ ...base, mode: "dekont", category: "  " })).toBe(
+      DEKONT_FALLBACK_CATEGORY,
+    );
+    expect(
+      resolveCategory({ ...base, mode: "dekont", category: DEKONT_KIND_CATEGORIES.bank_fee }),
+    ).toBe(DEKONT_KIND_CATEGORIES.bank_fee);
+  });
+
+  it("dekontta cari başlığı ve cari bağlantısı devralınmaz", () => {
+    const values = { ...base, mode: "dekont" as const, customer_id: "c-1", category: "Tahsilat" };
+    expect(resolveCategory(values)).toBe(DEKONT_FALLBACK_CATEGORY);
+    expect(derivedCategory(values)).toBeNull();
+  });
+
+  it("dekont yönü türden türetilir, belirsiz türde kullanıcıya bırakılır", () => {
+    expect(hasDirectionChoice("dekont")).toBe(true);
+    expect(hasDirectionChoice("in")).toBe(false);
+    expect(modeDirection("in")).toBe("in");
+    expect(modeDirection("out")).toBe("out");
+    expect(isCashFlowMode("dekont")).toBe(true);
+    expect(isCashFlowMode("virman")).toBe(false);
+    expect(isDekontMode("dekont")).toBe(true);
   });
 });
 

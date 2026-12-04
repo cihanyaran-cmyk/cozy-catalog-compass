@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { Download, Printer } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader } from "@/components/app/PageHeader";
@@ -9,10 +9,15 @@ import { PinnedList } from "@/components/app/PinnedList";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatTL } from "@/lib/format";
 import { summarize, downloadCsv, collectionsByMethod } from "@/lib/reports";
 import { cashFlowSummary } from "@/lib/business-controls";
 import { todayISO } from "@/lib/finance";
+
+/** Bilanço kokpiti ağır sorgular içerir; yalnızca sekmesi açıldığında yüklenir. */
+const FinanceDashboard = lazy(() => import("@/components/app/FinanceDashboard"));
+
 
 export const Route = createFileRoute("/_app/raporlar")({
   head: () => ({ meta: [
@@ -30,6 +35,7 @@ function monthStart() { return todayISO().slice(0, 8) + "01"; }
 function Reports() {
   const [from, setFrom] = useState(monthStart());
   const [to, setTo] = useState(todayISO());
+  const [tab, setTab] = useState("ozet");
   const data = useQuery({
     queryKey: ["report", from, to],
     queryFn: async () => {
@@ -71,27 +77,43 @@ function Reports() {
   const cards = [["Ciro (KDV dahil)", d?.revenue], ["Ciro (KDV hariç)", d?.netRevenue], ["Brüt kâr", d?.profit], ["Nakit tahsilat", d?.methods.cash], ["Kart tahsilat", d?.methods.card], ["Havale tahsilat", d?.methods.transfer], ["Net nakit akışı", d?.cash.net], ["Stok değeri (alış)", d?.stockValue], ["Müşteri alacağı", d?.receivable], ["Tedarikçi borcu", d?.payable]] as const;
   const money = (value: number | undefined) => value === undefined ? "—" : formatTL(value);
   return (
+    <Tabs value={tab} onValueChange={setTab}>
     <PinnedList header={<>
       <PageHeader title="Raporlar" description="Seçilen tarih aralığındaki onaylı satışlar" actions={<>
         <Button asChild variant="outline"><Link to="/gelir-gider">Gelir gider</Link></Button>
-        <Button variant="outline" onClick={() => d && downloadCsv(`rapor_${from}_${to}.csv`, ["Ürün", "Adet", "Tutar"], d.topProducts.map((p) => [p.name, p.qty, p.total]))}><Download />Excel</Button>
-        <Button variant="outline" onClick={() => window.print()}><Printer />PDF / Yazdır</Button></>} />
+        {tab === "ozet" && <>
+          <Button variant="outline" onClick={() => d && downloadCsv(`rapor_${from}_${to}.csv`, ["Ürün", "Adet", "Tutar"], d.topProducts.map((p) => [p.name, p.qty, p.total]))}><Download />Excel</Button>
+          <Button variant="outline" onClick={() => window.print()}><Printer />PDF / Yazdır</Button>
+        </>}
+      </>} />
       <div className="mb-4 flex flex-wrap items-center gap-2 print:hidden">
         <Input type="date" className="w-44" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="Başlangıç" />
         <span className="text-muted-foreground">—</span>
         <Input type="date" className="w-44" value={to} onChange={(e) => setTo(e.target.value)} aria-label="Bitiş" />
       </div>
-      <MoneyTotals values={cards.map(([label, value]): [string, string] => [label, money(value)])} />
+      <TabsList className="mb-4 print:hidden">
+        <TabsTrigger value="ozet">Satış özeti</TabsTrigger>
+        <TabsTrigger value="bilanco">Bilanço & kâr / zarar</TabsTrigger>
+      </TabsList>
     </>}>
-      <div className="grid gap-6 lg:grid-cols-2">
-        <div className="rounded-lg border bg-card"><h2 className="border-b p-4 font-semibold">En çok satan ürünler</h2>
-          <Table fit><TableHeader className="[&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:bg-card"><TableRow><TableHead>Ürün</TableHead><TableHead className="text-right">Adet</TableHead><TableHead className="text-right">Tutar</TableHead></TableRow></TableHeader>
-            <TableBody>{d?.topProducts.length === 0 && <TableRow><TableCell colSpan={3} className="py-6 text-center text-muted-foreground">Bu aralıkta satış yok.</TableCell></TableRow>}
-              {d?.topProducts.map((p) => <TableRow key={p.name}><TableCell>{p.name}</TableCell><TableCell className="text-right">{p.qty}</TableCell><TableCell className="text-right">{formatTL(p.total)}</TableCell></TableRow>)}</TableBody></Table></div>
-        <div className="rounded-lg border bg-card"><h2 className="border-b p-4 font-semibold">Personel satış performansı</h2>
-          <Table fit><TableHeader className="[&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:bg-card"><TableRow><TableHead>Personel</TableHead><TableHead className="text-right">Satış</TableHead></TableRow></TableHeader>
-            <TableBody>{d?.topStaff.map((s) => <TableRow key={s.name}><TableCell>{s.name}</TableCell><TableCell className="text-right">{formatTL(s.total)}</TableCell></TableRow>)}</TableBody></Table></div>
-      </div>
+      <TabsContent value="ozet">
+        <MoneyTotals values={cards.map(([label, value]): [string, string] => [label, money(value)])} />
+        <div className="grid gap-6 lg:grid-cols-2">
+          <div className="rounded-lg border bg-card"><h2 className="border-b p-4 font-semibold">En çok satan ürünler</h2>
+            <Table fit><TableHeader className="[&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:bg-card"><TableRow><TableHead>Ürün</TableHead><TableHead className="text-right">Adet</TableHead><TableHead className="text-right">Tutar</TableHead></TableRow></TableHeader>
+              <TableBody>{d?.topProducts.length === 0 && <TableRow><TableCell colSpan={3} className="py-6 text-center text-muted-foreground">Bu aralıkta satış yok.</TableCell></TableRow>}
+                {d?.topProducts.map((p) => <TableRow key={p.name}><TableCell>{p.name}</TableCell><TableCell className="text-right">{p.qty}</TableCell><TableCell className="text-right">{formatTL(p.total)}</TableCell></TableRow>)}</TableBody></Table></div>
+          <div className="rounded-lg border bg-card"><h2 className="border-b p-4 font-semibold">Personel satış performansı</h2>
+            <Table fit><TableHeader className="[&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:bg-card"><TableRow><TableHead>Personel</TableHead><TableHead className="text-right">Satış</TableHead></TableRow></TableHeader>
+              <TableBody>{d?.topStaff.map((s) => <TableRow key={s.name}><TableCell>{s.name}</TableCell><TableCell className="text-right">{formatTL(s.total)}</TableCell></TableRow>)}</TableBody></Table></div>
+        </div>
+      </TabsContent>
+      <TabsContent value="bilanco">
+        <Suspense fallback={<div className="py-10 text-center text-sm text-muted-foreground">Bilanço hazırlanıyor…</div>}>
+          <FinanceDashboard from={from} to={to} />
+        </Suspense>
+      </TabsContent>
     </PinnedList>
+    </Tabs>
   );
 }

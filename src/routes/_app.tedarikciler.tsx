@@ -16,7 +16,7 @@ import { formatTL } from "@/lib/format";
 import { Select as StatusSelect, SelectContent as StatusContent, SelectItem as StatusItem, SelectTrigger as StatusTrigger, SelectValue as StatusValue } from "@/components/ui/select";
 import { useAuth } from "@/lib/auth";
 import { SupplierOrderFilter } from "@/components/app/SupplierOrderFilter";
-import { orderTotal, purchaseMatches, readAllRows, totalsByParty } from "@/lib/order-summary";
+import { orderTotal, purchaseMatches, readAllRows, roundMoney, totalsByParty } from "@/lib/order-summary";
 import { channelOf, collectedTotals, inDayRange, type MethodTotals } from "@/lib/customer-collections";
 import { MoneyTotals } from "@/components/app/MoneyTotals";
 import { PinnedList } from "@/components/app/PinnedList";
@@ -40,6 +40,7 @@ function Suppliers() {
   const qc = useQueryClient();
   const [activity, setActivity] = useState("active");
   const [orderFilter, setOrderFilter] = useState("all");
+  const [debtFilter, setDebtFilter] = useState("all");
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(empty);
   const [q, setQ] = useState("");
@@ -81,12 +82,31 @@ function Suppliers() {
   const totalsError = orders.isError || payments.isError || transfers.isError || accounts.isError || list.isError;
   const money = (value: number | undefined) => totalsError ? "—" : totalsLoading ? "…" : formatTL(value ?? 0);
   const adjNet = new Map<string, number>(); const adjDated = new Map<string, number>(); for (const a of adjustments.data ?? []) { if (!a.supplier_id || (a.description ?? "").includes("Virman") || (a.description ?? "").startsWith("Belge düzeltmesi")) continue; const d = a.direction === "increase" ? Number(a.amount) : -Number(a.amount); adjNet.set(a.supplier_id, (adjNet.get(a.supplier_id) ?? 0) + d); if (inDayRange(a.created_at, from, to)) adjDated.set(a.supplier_id, (adjDated.get(a.supplier_id) ?? 0) + d); } const supplierPay = (id: string): MethodTotals => collections.byCustomer.get(id) ?? { cash: 0, card: 0, transfer: 0, total: 0 };
+  /**
+   * Tedarikçi başına net borç: teslim alınan alış + manuel düzeltme − ödenen.
+   * Pozitif değer bizim borcumuz, negatif değer avans / alacağımızdır.
+   */
+  const debtOf = (id: string) => roundMoney((from || to)
+    ? (datedDeliveredTotals.get(id) ?? 0) + (adjDated.get(id) ?? 0) - supplierPay(id).total
+    : (allOrderTotals.get(id) ?? 0) + (adjNet.get(id) ?? 0) - supplierPay(id).total);
+  const debtRows = rows.filter((s) => {
+    const debt = debtOf(s.id);
+    if (debtFilter === "owed") return debt > 0;
+    if (debtFilter === "credit") return debt < 0;
+    if (debtFilter === "clear") return debt === 0;
+    return true;
+  });
+  const debtTotal = roundMoney(debtRows.reduce((sum, s) => sum + Math.max(0, debtOf(s.id)), 0));
+  const creditTotal = roundMoney(debtRows.reduce((sum, s) => sum + Math.min(0, debtOf(s.id)), 0));
+  const owedCount = debtRows.filter((s) => debtOf(s.id) > 0).length;
+
   return (
     <PinnedList header={<>
-      <PageHeader title="Tedarikçiler" description={`${rows.length} tedarikçi`} actions={<><StandardFinanceButton />{canWrite && <Button onClick={() => { setForm(empty); setOpen(true); }}><Plus />Yeni Tedarikçi</Button>}</>} />
+      <PageHeader title="Tedarikçiler" description={`${debtRows.length} tedarikçi`} actions={<><StandardFinanceButton />{canWrite && <Button onClick={() => { setForm(empty); setOpen(true); }}><Plus />Yeni Tedarikçi</Button>}</>} />
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <StatusSelect value={activity} onValueChange={setActivity}><StatusTrigger className="w-40"><StatusValue /></StatusTrigger><StatusContent><StatusItem value="active">Aktif cariler</StatusItem><StatusItem value="passive">Pasif cariler</StatusItem><StatusItem value="all">Tüm cariler</StatusItem></StatusContent></StatusSelect>
         <SupplierOrderFilter value={orderFilter} onChange={setOrderFilter} />
+        <StatusSelect value={debtFilter} onValueChange={setDebtFilter}><StatusTrigger className="w-44"><StatusValue /></StatusTrigger><StatusContent><StatusItem value="all">Tüm borç durumları</StatusItem><StatusItem value="owed">Borçlu olduklarımız</StatusItem><StatusItem value="credit">Alacaklı olduklarımız</StatusItem><StatusItem value="clear">Kapalı hesaplar</StatusItem></StatusContent></StatusSelect>
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input className="w-full max-w-xs pl-9" placeholder="Firma, yetkili, telefon, e-posta veya vergi no ara…" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -102,13 +122,16 @@ function Suppliers() {
         ["Nakit", money(collections.all.cash)],
         ["Kart", money(collections.all.card)],
         ["Havale", money(collections.all.transfer)],
+        ["Net borcumuz", money(debtTotal)],
+        ["Alacağımız (avans)", money(Math.abs(creditTotal))],
+        ["Borçlu tedarikçi", totalsError ? "—" : totalsLoading ? "…" : String(owedCount)],
       ]} />
       </>}>
       <div className="min-w-0 rounded-lg border bg-card"><Table fit className="table-auto">
         <TableHeader className="[&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:whitespace-nowrap [&_th]:bg-card"><TableRow><TableHead>Hesap Kodu</TableHead><TableHead>Firma</TableHead><TableHead>Yetkili</TableHead><TableHead>Telefon</TableHead><TableHead className="text-right">Sipariş</TableHead><TableHead className="text-right">Ödeme</TableHead><TableHead className="text-right">Nakit</TableHead><TableHead className="text-right">Kart</TableHead><TableHead className="text-right">Havale</TableHead><TableHead className="text-right">Borcumuz</TableHead></TableRow></TableHeader>
         <TableBody>
-          {rows.length === 0 && <TableRow><TableCell colSpan={10} className="py-10 text-center text-muted-foreground">{orders.isPending || list.isPending ? "Yükleniyor…" : "Seçiminizle eşleşen tedarikçi bulunamadı."}</TableCell></TableRow>}
-          {rows.map((s) => { const pay = supplierPay(s.id); const netDebt = (from || to) ? ((datedDeliveredTotals.get(s.id) ?? 0) + (adjDated.get(s.id) ?? 0) - pay.total) : ((allOrderTotals.get(s.id) ?? 0) + (adjNet.get(s.id) ?? 0) - pay.total); return (
+          {debtRows.length === 0 && <TableRow><TableCell colSpan={10} className="py-10 text-center text-muted-foreground">{orders.isPending || list.isPending ? "Yükleniyor…" : "Seçiminizle eşleşen tedarikçi bulunamadı."}</TableCell></TableRow>}
+          {debtRows.map((s) => { const pay = supplierPay(s.id); const netDebt = debtOf(s.id); return (
             <TableRow key={s.id}><TableCell className="whitespace-nowrap font-mono text-xs text-muted-foreground">{codeMap.get(s.id)}</TableCell><TableCell className="whitespace-nowrap font-medium"><Link to="/tedarikci-cari/$id" params={{ id: s.id }} className="text-primary hover:underline">{s.name}</Link></TableCell><TableCell className="whitespace-nowrap">{s.contact_name}</TableCell><TableCell className="whitespace-nowrap">{s.phone}</TableCell>
               <TableCell className="whitespace-nowrap text-right tabular-nums">{money(supplierOrderTotals.get(s.id) ?? 0)}</TableCell>
               <TableCell className="whitespace-nowrap text-right tabular-nums">{money(pay.total)}</TableCell>
