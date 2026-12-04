@@ -1,32 +1,114 @@
-import { AccountSearch } from "@/components/app/AccountSearch";
 import { MoneyTotals } from "@/components/app/MoneyTotals";
+import { FinanceEntryDialog } from "@/components/app/FinanceEntryDialog";
+import { ExpenseReport } from "@/components/app/ExpenseReport";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Landmark, Wallet, FileText, ArrowDownLeft, ArrowUpRight, Plus, Pencil, Trash2, Search, X, Printer } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import {
+  Landmark,
+  Wallet,
+  FileText,
+  ArrowDownLeft,
+  ArrowUpRight,
+  Plus,
+  Pencil,
+  Trash2,
+  Search,
+  X,
+  Printer,
+  Receipt,
+  Settings2,
+} from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { useAuth } from "@/lib/auth";
-import { CASH_ACCOUNT_LABELS, expenseCategoryNames, movementMatches, validCashAmount } from "@/lib/cash-workspace";
+import {
+  CASH_ACCOUNT_LABELS,
+  expenseCategoryNames,
+  movementMatches,
+  validCashAmount,
+} from "@/lib/cash-workspace";
+import {
+  COLLECTION_CATEGORY,
+  CUSTOMER_REFUND_CATEGORY,
+  FALLBACK_CATEGORY,
+  NO_PARTY,
+  SUPPLIER_PAYMENT_CATEGORY,
+  TRANSFER_CATEGORY,
+  cleanEntryDescription,
+  hasParty,
+  isNoteMode,
+  partyKind,
+  resolveCategory,
+  transferCounterpart,
+  transferRowTitle,
+  uuidFromText,
+  type FinanceEntryValues,
+  type FinanceMode,
+} from "@/lib/finance-entry";
 import { formatTL, formatDate, formatDateTime } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 
 type Movement = Tables<"cash_movements">;
 const todayStr = () => new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Istanbul" });
-const emptyForm = { mode: "in", account_id: "", direction: "in", category: "Tahsilat", amount: "", description: "", supplier_id: "none", customer_id: "none", source_kind: "cash", source_id: "", target_kind: "cash", target_id: "", party_kind: "customer", party_id: "", due_date: "", document_no: "", date: todayStr() };
+const dayOf = (value?: string | null) =>
+  value ? new Date(value).toLocaleDateString("en-CA", { timeZone: "Europe/Istanbul" }) : todayStr();
+const emptyForm: FinanceEntryValues = {
+  mode: "in",
+  account_id: "",
+  direction: "in",
+  category: COLLECTION_CATEGORY,
+  amount: "",
+  description: "",
+  supplier_id: NO_PARTY,
+  customer_id: NO_PARTY,
+  source_kind: "account",
+  source_id: "",
+  target_kind: "account",
+  target_id: "",
+  party_kind: "customer",
+  party_id: "",
+  due_date: "",
+  document_no: "",
+  date: todayStr(),
+};
 const sections = [
   { key: "bank", label: "Banka", icon: Landmark },
   { key: "cash", label: "Kasa", icon: Wallet },
   { key: "instruments", label: "Çek / Senet", icon: FileText },
   { key: "in", label: "Girenler", icon: ArrowDownLeft },
   { key: "out", label: "Çıkanlar", icon: ArrowUpRight },
+  { key: "expenses", label: "Gider Özeti", icon: Receipt },
+  { key: "manage", label: "Hesap & Başlık Yönetimi", icon: Settings2 },
 ];
+
+/** Hareket listesi (özet kartları, filtreler, tablo) yalnızca bu sekmelerde görünür. */
+const ledgerSections = ["bank", "cash", "instruments", "in", "out"];
 
 export function CashWorkspace() {
   const qc = useQueryClient();
@@ -45,39 +127,112 @@ export function CashWorkspace() {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [page, setPage] = useState(0);
+  // Hesap ve gider başlığı yönetimi
+  const [accountDialog, setAccountDialog] = useState<{
+    account: Tables<"cash_accounts">;
+    name: string;
+    kind: string;
+  } | null>(null);
+  const [deletingAccount, setDeletingAccount] = useState<Tables<"cash_accounts"> | null>(null);
+  const [categoryDialog, setCategoryDialog] = useState<{ name: string; next: string } | null>(null);
+  const [deletingCategory, setDeletingCategory] = useState<string | null>(null);
+  const [manageBusy, setManageBusy] = useState(false);
 
-  const accounts = useQuery({ queryKey: ["cash_accounts"], queryFn: async () => {
-    const { data, error } = await supabase.from("cash_accounts").select("*").order("name");
-    if (error) throw error; return data ?? [];
-  } });
-  const transfers = useQuery({ queryKey: ["finance_transfers", "workspace"], queryFn: async () => (await supabase.from("finance_transfers").select("id,source_kind,source_id,target_kind,target_id,amount,description,created_at").is("cancelled_at", null).order("created_at", { ascending: false }).limit(1000)).data ?? [] });
-  const customers = useQuery({ queryKey: ["finance-customers"], queryFn: async () => (await supabase.from("customers").select("id,full_name,balance,active").order("full_name")).data ?? [] });
-  const suppliers = useQuery({ queryKey: ["finance-suppliers"], queryFn: async () => {
-    const { data, error } = await supabase.from("suppliers").select("id,name,active").order("name");
-    if (error) throw error; return data ?? [];
-  } });
-  const categories = useQuery({ queryKey: ["expense-categories"], queryFn: async () => {
-    const { data, error } = await supabase.from("expense_categories").select("name").order("name");
-    if (error) throw error; return data ?? [];
-  } });
-  const custPayments = useQuery({ queryKey: ["payments", "workspace"], queryFn: async () => (await supabase.from("payments").select("id,customer_id,amount,note,created_at").is("cancelled_at", null).order("created_at", { ascending: false }).limit(1000)).data ?? [] });
-  const moves = useQuery({ queryKey: ["cash_movements", "workspace"], queryFn: async () => {
-    const result: Movement[] = [];
-    for (let offset = 0; ; offset += 1000) {
-      const { data, error } = await supabase.from("cash_movements").select("*").is("cancelled_at", null).order("created_at", { ascending: false }).order("id").range(offset, offset + 999);
-      if (error) throw error; result.push(...(data ?? [])); if (!data || data.length < 1000) break;
-    }
-    return result;
-  } });
-  const accountMap = new Map(accounts.data?.map(a => [a.id, a]));
-  const supplierMap = new Map(suppliers.data?.map(s => [s.id, s.name]));
-  const customerMap = new Map(customers.data?.map(c => [c.id, c.full_name]));
+  const accounts = useQuery({
+    queryKey: ["cash_accounts"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("cash_accounts").select("*").order("name");
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+  const transfers = useQuery({
+    queryKey: ["finance_transfers", "workspace"],
+    queryFn: async () =>
+      (
+        await supabase
+          .from("finance_transfers")
+          .select("id,source_kind,source_id,target_kind,target_id,amount,description,created_at")
+          .is("cancelled_at", null)
+          .order("created_at", { ascending: false })
+          .limit(1000)
+      ).data ?? [],
+  });
+  const customers = useQuery({
+    queryKey: ["finance-customers"],
+    queryFn: async () =>
+      (await supabase.from("customers").select("id,full_name,balance,active").order("full_name"))
+        .data ?? [],
+  });
+  const suppliers = useQuery({
+    queryKey: ["finance-suppliers"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("suppliers")
+        .select("id,name,active")
+        .order("name");
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+  const categories = useQuery({
+    queryKey: ["expense-categories"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("expense_categories")
+        .select("name")
+        .order("name");
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+  const custPayments = useQuery({
+    queryKey: ["payments", "workspace"],
+    queryFn: async () =>
+      (
+        await supabase
+          .from("payments")
+          .select("id,customer_id,sale_id,amount,note,created_at")
+          .is("cancelled_at", null)
+          .order("created_at", { ascending: false })
+          .limit(1000)
+      ).data ?? [],
+  });
+  const moves = useQuery({
+    queryKey: ["cash_movements", "workspace"],
+    queryFn: async () => {
+      const result: Movement[] = [];
+      for (let offset = 0; ; offset += 1000) {
+        const { data, error } = await supabase
+          .from("cash_movements")
+          .select("*")
+          .is("cancelled_at", null)
+          .order("created_at", { ascending: false })
+          .order("id")
+          .range(offset, offset + 999);
+        if (error) throw error;
+        result.push(...(data ?? []));
+        if (!data || data.length < 1000) break;
+      }
+      return result;
+    },
+  });
+  const accountMap = new Map(accounts.data?.map((a) => [a.id, a]));
+  const supplierMap = new Map(suppliers.data?.map((s) => [s.id, s.name]));
+  const customerMap = new Map(customers.data?.map((c) => [c.id, c.full_name]));
 
   const partyNameForMove = (m: Movement) => {
     if (m.supplier_id) return supplierMap.get(m.supplier_id) || "—";
     const desc = String(m.description || "");
     const mTime = new Date(m.created_at || 0).getTime();
-    const tr = (transfers.data ?? []).find((t: any) => desc.includes(t.id) || (m.ref_id && t.id === m.ref_id) || (Number(t.amount) === Number(m.amount) && Math.floor(Math.abs(new Date(t.created_at || 0).getTime() - mTime) / 86400000) === 0 && (t.source_kind === "customer" || t.target_kind === "customer")));
+    const tr = (transfers.data ?? []).find(
+      (t) =>
+        desc.includes(t.id) ||
+        (m.ref_id && t.id === m.ref_id) ||
+        (Number(t.amount) === Number(m.amount) &&
+          Math.floor(Math.abs(new Date(t.created_at || 0).getTime() - mTime) / 86400000) === 0 &&
+          (t.source_kind === "customer" || t.target_kind === "customer")),
+    );
     if (tr) {
       if (tr.source_kind === "customer") return customerMap.get(tr.source_id) || "—";
       if (tr.target_kind === "customer") return customerMap.get(tr.target_id) || "—";
@@ -85,165 +240,610 @@ export function CashWorkspace() {
       if (tr.target_kind === "supplier") return supplierMap.get(tr.target_id) || "—";
     }
     if (m.direction === "in") {
-      const py = (custPayments.data ?? []).find((p: any) => (m.ref_id && p.id === m.ref_id) || (Number(p.amount) === Number(m.amount) && Math.floor(Math.abs(new Date(p.created_at || 0).getTime() - mTime) / 86400000) === 0));
+      const py = (custPayments.data ?? []).find(
+        (p) =>
+          (m.ref_id && p.id === m.ref_id) ||
+          (Number(p.amount) === Number(m.amount) &&
+            Math.floor(Math.abs(new Date(p.created_at || 0).getTime() - mTime) / 86400000) === 0),
+      );
       if (py?.customer_id) return customerMap.get(py.customer_id) || "—";
     }
-    const matchedCust = (customers.data ?? []).find(c => c.full_name && desc.toLocaleLowerCase("tr-TR").includes(c.full_name.toLocaleLowerCase("tr-TR")));
+    const matchedCust = (customers.data ?? []).find(
+      (c) =>
+        c.full_name &&
+        desc.toLocaleLowerCase("tr-TR").includes(c.full_name.toLocaleLowerCase("tr-TR")),
+    );
     return matchedCust ? matchedCust.full_name : "—";
   };
 
-  const cleanMoveDesc = (raw: string | null) => {
-    const txt = String(raw || "");
-    if (txt.startsWith("Virman ") || txt.startsWith("Virman düzeltmesi")) {
-      let sep = txt.indexOf(" — ");
-      if (sep === -1) sep = txt.indexOf(" - ");
-      if (sep !== -1) {
-        const body = txt.slice(sep + 3);
-        if (body.startsWith("Giden Havale") || body.startsWith("Gelen Havale") || body.startsWith("Nakit") || body.startsWith("Borç Dekontu") || body.startsWith("Alacak Dekontu")) return body;
-        if (txt.startsWith("Virman ") && sep > 20) return "Virman" + txt.slice(sep);
-      }
+  // Virman satırında paranın geldiği / gittiği karşı hesabı adıyla göstermek için.
+  const transferFor = (m: Movement | null) => {
+    if (!m) return null;
+    const ref = m.ref_type ?? "";
+    if (!ref.startsWith("virman")) return null;
+    const id = m.ref_id ?? uuidFromText(m.description);
+    return (transfers.data ?? []).find((t) => t.id === id) ?? null;
+  };
+  const endpointName = (kind?: string | null, id?: string | null) => {
+    if (!kind || !id) return "";
+    if (kind === "cash") return accountMap.get(id)?.name ?? "";
+    if (kind === "customer") return customerMap.get(id) ?? "";
+    if (kind === "supplier") return supplierMap.get(id) ?? "";
+    return "";
+  };
+  const moveKindLabel = (m: Movement) =>
+    accountMap.get(m.account_id)?.kind === "bank"
+      ? m.direction === "in"
+        ? "Gelen Havale"
+        : "Giden Havale"
+      : m.direction === "in"
+        ? "Giriş"
+        : "Çıkış";
+  const transferLabelFor = (m: Movement) => {
+    const transfer = transferFor(m);
+    if (transfer) {
+      const other = transferCounterpart(transfer, m.account_id);
+      // Karşı hesap adı Açıklama sütununda ayrı satırda gösterilir.
+      return transferRowTitle({
+        ownKind: accountMap.get(m.account_id)?.kind,
+        direction: m.direction,
+        otherKind:
+          other?.kind === "cash" ? (accountMap.get(other.id)?.kind ?? "cash") : (other?.kind ?? ""),
+      });
     }
-    return txt;
+    if ((m.ref_type ?? "").startsWith("virman")) {
+      return m.direction === "in" ? "Virman Girişi" : "Virman Çıkışı";
+    }
+    return "";
+  };
+  // Açıklama sütununda virmanın karşı hesabını ayrıca yazmak için.
+  const transferCounterpartName = (m: Movement) => {
+    const transfer = transferFor(m);
+    if (!transfer) return "";
+    const other = transferCounterpart(transfer, m.account_id);
+    return other ? endpointName(other.kind, other.id) : "";
   };
 
-  const selectedAccounts = (accounts.data ?? []).filter(a => section === "in" || section === "out" || movementMatches(section, a.kind, "in"));
+  const cleanMoveDesc = (raw: string | null) => cleanEntryDescription(raw);
+
+  const selectedAccounts = (accounts.data ?? []).filter(
+    (a) => section === "in" || section === "out" || movementMatches(section, a.kind, "in"),
+  );
   const q = searchText.trim().toLocaleLowerCase("tr-TR");
   const hasDate = Boolean(dateFrom || dateTo);
 
-  const rows = (moves.data ?? []).filter(m => {
-    if (!movementMatches(section, accountMap.get(m.account_id)?.kind ?? "", m.direction)) return false;
-    if (accountFilter !== "all" && m.account_id !== accountFilter) return false;
-    const dStr = String(m.created_at || "").slice(0, 10);
-    if (dateFrom && dStr < dateFrom) return false;
-    if (dateTo && dStr > dateTo) return false;
-    const party = partyNameForMove(m);
-    if ((hasDate || onlyPartyMoves) && party === "—") return false;
-    if (q) {
-      const hay = [accountMap.get(m.account_id)?.name || "", party, cleanMoveDesc(m.description), m.category, m.document_no || "", m.amount].join(" ").toLocaleLowerCase("tr-TR");
-      if (!hay.includes(q)) return false;
-    }
-    return true;
-  }).sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  const rows = (moves.data ?? [])
+    .filter((m) => {
+      if (!movementMatches(section, accountMap.get(m.account_id)?.kind ?? "", m.direction))
+        return false;
+      if (accountFilter !== "all" && m.account_id !== accountFilter) return false;
+      const dStr = String(m.created_at || "").slice(0, 10);
+      if (dateFrom && dStr < dateFrom) return false;
+      if (dateTo && dStr > dateTo) return false;
+      const party = partyNameForMove(m);
+      if ((hasDate || onlyPartyMoves) && party === "—") return false;
+      if (q) {
+        const hay = [
+          accountMap.get(m.account_id)?.name || "",
+          party,
+          transferLabelFor(m),
+          transferCounterpartName(m),
+          cleanMoveDesc(m.description),
+          m.category,
+          m.document_no || "",
+          m.amount,
+        ]
+          .join(" ")
+          .toLocaleLowerCase("tr-TR");
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    })
+    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
 
-  const secIn = rows.filter(m => m.direction === "in").reduce((a, m) => a + Number(m.amount || 0), 0);
-  const secOut = rows.filter(m => m.direction === "out").reduce((a, m) => a + Number(m.amount || 0), 0);
+  const secIn = rows
+    .filter((m) => m.direction === "in")
+    .reduce((a, m) => a + Number(m.amount || 0), 0);
+  const secOut = rows
+    .filter((m) => m.direction === "out")
+    .reduce((a, m) => a + Number(m.amount || 0), 0);
   const visible = rows.slice(page * 50, (page + 1) * 50);
-  const catNames = expenseCategoryNames(["Tahsilat", ...(categories.data ?? []).map(c => c.name), ...(editing ? [editing.category] : [])]);
-  const isTransferEdit = Boolean(editing && (editing.ref_type?.startsWith("virman") || /virman/i.test(editing.description ?? "")));
-  const editTitle = isTransferEdit ? "Virman Kaydını Düzenle" : editing && accountMap.get(editing.account_id)?.kind === "bank" ? (editing.direction === "in" ? "Gelen Havale Düzenle" : "Giden Havale Düzenle") : editing?.direction === "in" ? "Giriş / Tahsilat Düzenle" : "Çıkış / Ödeme Düzenle";
+  const catNames = expenseCategoryNames([
+    COLLECTION_CATEGORY,
+    SUPPLIER_PAYMENT_CATEGORY,
+    ...(categories.data ?? []).map((c) => c.name),
+    ...(editing ? [editing.category] : []),
+  ]).filter((c) => c !== TRANSFER_CATEGORY);
+  const editTransfer = transferFor(editing);
+  const isTransferEdit = Boolean(
+    editing && (editTransfer || editing.ref_type === "virman_internal"),
+  );
+  const isCashTransferEdit = Boolean(
+    isTransferEdit &&
+    (editTransfer
+      ? editTransfer.source_kind === "cash" && editTransfer.target_kind === "cash"
+      : true),
+  );
+  const editTitle = !editing
+    ? "Finansal İşlem Ekle"
+    : isCashTransferEdit
+      ? "Virmanı Düzenle"
+      : accountMap.get(editing.account_id)?.kind === "bank"
+        ? editing.direction === "in"
+          ? "Gelen Havale Düzenle"
+          : "Giden Havale Düzenle"
+        : editing.direction === "in"
+          ? "Giriş / Tahsilat Düzenle"
+          : "Çıkış / Ödeme Düzenle";
+  const dialogModes: FinanceMode[] | undefined = editing
+    ? isCashTransferEdit
+      ? ["virman"]
+      : ["in", "out"]
+    : undefined;
   const isInstrument = ["check", "note"].includes(accountMap.get(form.account_id)?.kind ?? "");
   const error = accounts.isError || moves.isError || suppliers.isError || categories.isError;
   function printStatement() {
     const w = window.open("", "_blank");
     if (!w) return;
-    const tr = rows.map(m => "<tr><td>" + formatDateTime(m.created_at) + "</td><td>" + (accountMap.get(m.account_id)?.name || "") + "</td><td>" + partyNameForMove(m) + "</td><td>" + (cleanMoveDesc(m.description) || m.category) + "</td><td style='text-align:right'>" + (m.direction === "in" ? "+" : "-") + formatTL(m.amount) + "</td></tr>").join("");
-    w.document.write("<html><head><title>Ekstre</title><style>body{font-family:sans-serif;padding:20px}table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #ddd;padding:6px}</style></head><body><h2>Kasa & Finans Ekstresi</h2><p>Gelen / Giriş: <b>" + formatTL(secIn) + "</b> | Giden / Çıkış: <b>" + formatTL(secOut) + "</b> | Net: <b>" + formatTL(secIn - secOut) + "</b></p><table><thead><tr><th>Tarih</th><th>Hesap</th><th>Cari</th><th>Açıklama</th><th>Tutar</th></tr></thead><tbody>" + tr + "</tbody></table><script>window.print()<\/script></body></html>");
+    const tr = rows
+      .map((m) => {
+        const label = transferLabelFor(m);
+        const other = transferCounterpartName(m);
+        const note = cleanMoveDesc(m.description);
+        const desc = label
+          ? [label, other && !label.includes(other) ? "Karşı hesap: " + other : "", note]
+              .filter(Boolean)
+              .join(" · ")
+          : note || m.category;
+        return (
+          "<tr><td>" +
+          formatDateTime(m.created_at) +
+          "</td><td>" +
+          (accountMap.get(m.account_id)?.name || "") +
+          "</td><td>" +
+          partyNameForMove(m) +
+          "</td><td>" +
+          desc +
+          "</td><td style='text-align:right'>" +
+          (m.direction === "in" ? "+" : "-") +
+          formatTL(m.amount) +
+          "</td></tr>"
+        );
+      })
+      .join("");
+    w.document.write(
+      "<html><head><title>Ekstre</title><style>body{font-family:sans-serif;padding:20px}table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #ddd;padding:6px}</style></head><body><h2>Kasa & Finans Ekstresi</h2><p>Gelen / Giriş: <b>" +
+        formatTL(secIn) +
+        "</b> | Giden / Çıkış: <b>" +
+        formatTL(secOut) +
+        "</b> | Net: <b>" +
+        formatTL(secIn - secOut) +
+        "</b></p><table><thead><tr><th>Tarih</th><th>Hesap</th><th>Cari</th><th>Açıklama</th><th>Tutar</th></tr></thead><tbody>" +
+        tr +
+        "</tbody></table><script>window.print()<" +
+        "/script></body></html>",
+    );
     w.document.close();
   }
 
   function startNew() {
     setEditing(null);
     const isOut = section === "out";
-    setForm({ ...emptyForm, mode: isOut ? "out" : "in", direction: isOut ? "out" : "in", category: isOut ? "Diğer" : "Tahsilat", account_id: (accountFilter !== "all" ? accountFilter : selectedAccounts.find(a => a.active)?.id) ?? "", date: todayStr() });
+    setForm({
+      ...emptyForm,
+      mode: isOut ? "out" : "in",
+      direction: isOut ? "out" : "in",
+      category: isOut ? FALLBACK_CATEGORY : COLLECTION_CATEGORY,
+      account_id:
+        (accountFilter !== "all" ? accountFilter : selectedAccounts.find((a) => a.active)?.id) ??
+        "",
+      date: todayStr(),
+    });
     setOpen(true);
   }
 
   function startEdit(m: Movement) {
     setEditing(m);
-    const uuidMatch = (m.description ?? "").match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
-    const trId = m.ref_id || (uuidMatch ? uuidMatch[0] : null);
-    const tr = trId ? (transfers.data ?? []).find((x: any) => x.id === trId) : null;
+    const base: FinanceEntryValues = {
+      ...emptyForm,
+      account_id: m.account_id,
+      date: dayOf(m.created_at),
+    };
+    const tr = transferFor(m);
     if (tr) {
-      setForm({ ...emptyForm, mode: "virman", source_kind: tr.source_kind, source_id: tr.source_id, target_kind: tr.target_kind, target_id: tr.target_id, amount: String(tr.amount), description: tr.description ?? "", date: new Date(tr.created_at || m.created_at).toLocaleDateString("en-CA", { timeZone: "Europe/Istanbul" }) });
-    } else {
-      const pName = partyNameForMove(m);
-      const foundCust = (customers.data ?? []).find(c => c.full_name === pName);
-      setForm({ ...emptyForm, mode: m.direction === "in" ? "in" : "out", account_id: m.account_id, direction: m.direction, category: m.category, amount: String(m.amount), description: m.description ?? "", supplier_id: m.supplier_id ?? "none", customer_id: foundCust?.id ?? "none", due_date: m.due_date ?? "", document_no: m.document_no ?? "", date: new Date(m.created_at).toLocaleDateString("en-CA", { timeZone: "Europe/Istanbul" }) });
+      const cashToCash = tr.source_kind === "cash" && tr.target_kind === "cash";
+      if (cashToCash) {
+        setForm({
+          ...base,
+          mode: "virman",
+          source_kind: "account",
+          source_id: tr.source_id,
+          target_kind: "account",
+          target_id: tr.target_id,
+          amount: String(tr.amount),
+          description: cleanEntryDescription(tr.description) || tr.description || "Virman",
+          date: dayOf(tr.created_at ?? m.created_at),
+        });
+      } else {
+        const outgoing = tr.source_kind === "cash";
+        const next: FinanceEntryValues = {
+          ...base,
+          mode: outgoing ? "out" : "in",
+          direction: outgoing ? "out" : "in",
+          account_id: outgoing ? tr.source_id : tr.target_id,
+          customer_id:
+            tr.source_kind === "customer"
+              ? tr.source_id
+              : tr.target_kind === "customer"
+                ? tr.target_id
+                : NO_PARTY,
+          supplier_id:
+            tr.source_kind === "supplier"
+              ? tr.source_id
+              : tr.target_kind === "supplier"
+                ? tr.target_id
+                : NO_PARTY,
+          amount: String(tr.amount),
+          description: cleanEntryDescription(tr.description),
+          date: dayOf(tr.created_at ?? m.created_at),
+        };
+        setForm({ ...next, category: resolveCategory(next) });
+      }
+      setOpen(true);
+      return;
     }
+    const linkedPayment =
+      m.ref_type === "payment"
+        ? (custPayments.data ?? []).find((p) => p.id === m.ref_id)
+        : undefined;
+    const partyName = partyNameForMove(m);
+    const foundCustomer = (customers.data ?? []).find((c) => c.full_name === partyName);
+    const next: FinanceEntryValues = {
+      ...base,
+      mode: m.direction === "in" ? "in" : "out",
+      direction: m.direction === "in" ? "in" : "out",
+      customer_id:
+        linkedPayment?.customer_id ??
+        (m.direction === "in" ? (foundCustomer?.id ?? NO_PARTY) : NO_PARTY),
+      supplier_id: m.supplier_id ?? NO_PARTY,
+      amount: String(m.amount),
+      description: linkedPayment
+        ? (linkedPayment.note ?? "")
+        : cleanEntryDescription(m.description),
+      due_date: m.due_date ?? "",
+      document_no: m.document_no ?? "",
+    };
+    setForm({ ...next, category: resolveCategory(next) });
     setOpen(true);
   }
 
   async function revise(m: Movement, cancel: boolean, nextDesc?: string) {
-    const supplier = cancel ? m.supplier_id : form.supplier_id === "none" ? null : form.supplier_id;
+    const supplier = cancel ? m.supplier_id : hasParty(form.supplier_id) ? form.supplier_id : null;
     const due = cancel ? m.due_date : form.due_date;
     const document = cancel ? m.document_no : form.document_no;
-    return supabase.rpc("revise_cash_movement", { _id: m.id, _account: cancel ? m.account_id : form.account_id, _direction: cancel ? m.direction : form.direction, _amount: cancel ? Number(m.amount) : Number(form.amount), _category: cancel ? m.category : form.category, _description: cancel ? m.description ?? "" : (nextDesc ?? form.description), ...(supplier ? { _supplier: supplier } : {}), ...(due ? { _due: due } : {}), ...(document ? { _document: document } : {}), _cancel: cancel });
+    return supabase.rpc("revise_cash_movement", {
+      _id: m.id,
+      _account: cancel ? m.account_id : form.account_id,
+      _direction: cancel ? m.direction : form.direction,
+      _amount: cancel ? Number(m.amount) : Number(form.amount),
+      _category: cancel ? m.category : resolveCategory(form),
+      _description: cancel ? (m.description ?? "") : (nextDesc ?? form.description),
+      ...(supplier ? { _supplier: supplier } : {}),
+      ...(due ? { _due: due } : {}),
+      ...(document ? { _document: document } : {}),
+      _cancel: cancel,
+    });
+  }
+
+  /** Tarih düzeltmeleri yalnızca yetki kontrolü yapan veritabanı fonksiyonlarıyla yapılır. */
+  async function setEntryDate(
+    kind: "cash" | "payment" | "supplier_payment" | "transfer",
+    id: string,
+    date: string,
+  ) {
+    if (!id || !date) return;
+    const res =
+      kind === "cash"
+        ? await supabase.rpc("set_cash_movement_date", { _id: id, _date: date })
+        : kind === "transfer"
+          ? await supabase.rpc("set_transfer_date", { _id: id, _date: date })
+          : await supabase.rpc("set_payment_entry_date", { _kind: kind, _id: id, _date: date });
+    if (res.error) toast.error("Kayıt yapıldı ama tarih değiştirilemedi: " + res.error.message);
+  }
+
+  /** Müşteri tahsilatı: payments kaydı kasa hareketini ve cari alacağını tetikler. */
+  async function postCollection(customerId: string, saleId: string | null, amount: number) {
+    const accountKind = accountMap.get(form.account_id)?.kind ?? "";
+    const { data, error } = await supabase
+      .from("payments")
+      .insert({
+        customer_id: customerId,
+        sale_id: saleId,
+        account_id: form.account_id || null,
+        amount,
+        method: accountKind === "cash" ? "cash" : "transfer",
+        note: form.description.trim() || null,
+      })
+      .select("id")
+      .single();
+    if (error) throw new Error(error.message);
+    if (data) await setEntryDate("payment", data.id, form.date);
+  }
+
+  /** Tedarikçi ödemesi: supplier_payments kaydı bakiyeyi ve kasa çıkışını tetikler. */
+  async function postSupplierPayment(supplierId: string, amount: number) {
+    const { data, error } = await supabase
+      .from("supplier_payments")
+      .insert({
+        supplier_id: supplierId,
+        account_id: form.account_id,
+        amount,
+        note: form.description.trim() || null,
+      })
+      .select("id")
+      .single();
+    if (error) throw new Error(error.message);
+    if (data) await setEntryDate("supplier_payment", data.id, form.date);
+  }
+
+  /**
+   * Müşteri iadesi: `post_finance_transfer(kasa → müşteri)` tek işlemde kasa
+   * çıkışını ve cari alacak kaydını oluşturur; düzenleme / silme mevcut
+   * virman kurallarıyla yapılır.
+   */
+  async function postCustomerRefund(customerId: string, amount: number) {
+    const note = form.description.trim() || CUSTOMER_REFUND_CATEGORY;
+    const posted = await supabase.rpc("post_finance_transfer", {
+      _source_kind: "cash",
+      _source_id: form.account_id,
+      _target_kind: "customer",
+      _target_id: customerId,
+      _amount: amount,
+      _description: note,
+    });
+    if (posted.error) throw new Error(posted.error.message);
+    if (posted.data) await setEntryDate("transfer", posted.data, form.date);
+  }
+
+  /** Carisi olmayan kasa / banka hareketi. */
+  async function postCashMovement(amount: number, category: string) {
+    const { data, error } = await supabase
+      .from("cash_movements")
+      .insert({
+        account_id: form.account_id,
+        direction: form.direction,
+        amount,
+        category,
+        supplier_id: hasParty(form.supplier_id) ? form.supplier_id : null,
+        due_date: form.due_date || null,
+        document_no: form.document_no.trim() || null,
+        description: form.description.trim() || category,
+        ...(form.date ? { created_at: new Date(form.date + "T12:00:00").toISOString() } : {}),
+      })
+      .select("id")
+      .single();
+    if (error) throw new Error(error.message);
+    if (data) await setEntryDate("cash", data.id, form.date);
   }
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    if (form.mode === "virman") {
-      if (!form.source_id || !form.target_id || (form.source_kind === form.target_kind && form.source_id === form.target_id) || !validCashAmount(Number(form.amount))) { toast.error("Kimden, Kime ve geçerli tutar girin."); return; }
-      setBusy(true);
-      try {
-        const editTrId = editing?.ref_id || ((editing?.description ?? "").match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i)?.[0] ?? null);
-        if (editTrId) {
-          const cRes = await supabase.rpc("revise_transfer", { _id: editTrId, _amount: Number(editing!.amount), _description: editing!.description ?? "Virman", _cancel: true });
-          if (cRes.error) throw cRes.error;
-        }
-        const r = await supabase.rpc("post_finance_transfer", { _source_kind: form.source_kind, _source_id: form.source_id, _target_kind: form.target_kind, _target_id: form.target_id, _amount: Number(form.amount), _description: form.description.trim() || "Virman" });
-        if (r.error) throw r.error;
-        if (r.data && form.date) await supabase.rpc("set_transfer_date", { _id: r.data, _date: form.date });
-        toast.success(editTrId ? "Virman güncellendi" : "Virman kaydedildi; hesaplar güncellendi"); setOpen(false); await qc.invalidateQueries();
-      } catch (err) { toast.error(err instanceof Error ? err.message : "Virman kaydedilemedi."); } finally { setBusy(false); }
-      return;
-    }
-    if (!editing && (form.mode === "debit_note" || form.mode === "credit_note")) {
-      if (!form.party_id || !validCashAmount(Number(form.amount))) { toast.error("Cari ve geçerli tutar girin."); return; }
-      setBusy(true);
-      try {
-        const isIncrease = form.mode === "debit_note";
-        const tbl = form.party_kind === "customer" ? "customer_balance_adjustments" : "supplier_balance_adjustments";
-        const col = form.party_kind === "customer" ? "customer_id" : "supplier_id";
-        const { error } = await (supabase.from as any)(tbl).insert({ [col]: form.party_id, direction: isIncrease ? "increase" : "decrease", amount: Number(form.amount), description: (isIncrease ? "Borç Dekontu: " : "Alacak Dekontu: ") + form.description.trim() });
-        if (error) throw error;
-        toast.success(isIncrease ? "Borç dekontu işlendi" : "Alacak dekontu işlendi"); setOpen(false); await qc.invalidateQueries();
-      } catch (err) { toast.error(err instanceof Error ? err.message : "Dekont kaydedilemedi."); } finally { setBusy(false); }
-      return;
-    }
     const amount = Number(form.amount);
-    if (!validCashAmount(amount)) { toast.error("Tutar sıfırdan büyük olmalı."); return; }
+    if (form.mode === "virman") {
+      if (
+        !form.source_id ||
+        !form.target_id ||
+        (form.source_kind === form.target_kind && form.source_id === form.target_id) ||
+        !validCashAmount(amount)
+      ) {
+        toast.error("Kimden, kime ve geçerli tutar girin.");
+        return;
+      }
+    } else if (isNoteMode(form.mode)) {
+      if (!editing && (!form.party_id || !validCashAmount(amount))) {
+        toast.error("Cari ve geçerli tutar girin.");
+        return;
+      }
+    } else if (!validCashAmount(amount)) {
+      toast.error("Tutar sıfırdan büyük olmalı.");
+      return;
+    } else if (!form.account_id) {
+      toast.error("Kasa / banka hesabı seçin.");
+      return;
+    } else if (
+      form.mode === "out" &&
+      partyKind(form) === "customer" &&
+      !hasParty(form.customer_id)
+    ) {
+      toast.error("Müşteri seçin veya cari türünü 'Yok' yapın.");
+      return;
+    } else if (
+      form.mode === "out" &&
+      partyKind(form) === "supplier" &&
+      !hasParty(form.supplier_id)
+    ) {
+      toast.error("Tedarikçi seçin veya cari türünü 'Yok' yapın.");
+      return;
+    }
     setBusy(true);
     try {
-      const isoDate = form.date ? new Date(form.date + "T12:00:00").toISOString() : new Date().toISOString();
-      const selCust = form.customer_id !== "none" ? (customers.data ?? []).find(c => c.id === form.customer_id) : null;
-      const descWithCust = selCust && !form.description.toLocaleLowerCase("tr-TR").includes(selCust.full_name.toLocaleLowerCase("tr-TR"))
-        ? selCust.full_name + (form.description.trim() ? " — " + form.description.trim() : " — Tahsilat")
-        : form.description.trim();
-      if (editing) {
-        const { error } = await revise(editing, false, descWithCust);
-        if (error) {
-          if (editing.ref_id) {
-            const pRes = await supabase.rpc("revise_payment", { _kind: editing.supplier_id ? "supplier" : "customer", _id: editing.ref_id, _amount: amount, _date: form.date || todayStr() });
-            if (pRes.error) {
-              const tRes = await supabase.rpc("revise_transfer", { _id: editing.ref_id, _amount: amount, _description: descWithCust, _cancel: false });
-              if (tRes.error) {
-                const { error: uErr } = await supabase.from("cash_movements").update({ account_id: form.account_id, direction: form.direction, amount, category: form.category, description: descWithCust, created_at: isoDate }).eq("id", editing.id);
-                if (uErr) throw new Error(uErr.message || pRes.error.message || error.message);
-              }
-            }
-          } else {
-            const { error: uErr } = await supabase.from("cash_movements").update({ account_id: form.account_id, direction: form.direction, amount, category: form.category, description: descWithCust, created_at: isoDate }).eq("id", editing.id);
-            if (uErr) throw new Error(uErr.message || error.message);
-          }
-        }
-        await supabase.from("cash_movements").update({ created_at: isoDate, description: descWithCust, category: form.category }).eq("id", editing.id);
-        toast.success("Hareket düzeltildi");
-      } else if (selCust && form.direction === "in" && form.account_id) {
-        const r = await supabase.rpc("post_finance_transfer", { _source_kind: "customer", _source_id: selCust.id, _target_kind: "cash", _target_id: form.account_id, _amount: amount, _description: descWithCust || "Tahsilat" });
-        if (r.error) throw new Error(r.error.message);
-        if (r.data && form.date && form.date !== todayStr()) await supabase.rpc("set_transfer_date", { _id: r.data, _date: form.date });
-        toast.success("Gelen havale / tahsilat müşteri carisiyle kaydedildi");
-      } else {
-        const supplier = form.supplier_id === "none" ? null : form.supplier_id;
-        const { error } = await supabase.from("cash_movements").insert({ account_id: form.account_id, direction: form.direction, amount, category: form.category, supplier_id: supplier, due_date: form.due_date || null, document_no: form.document_no.trim() || null, description: descWithCust, created_at: isoDate });
-        if (error) throw new Error(error.message);
-        toast.success("Hareket kaydedildi");
-      }
-      setOpen(false); await qc.invalidateQueries();
-    } catch (err: any) { toast.error(err?.message || "Hareket kaydedilemedi."); } finally { setBusy(false); }
+      if (form.mode === "virman") await saveTransfer(amount);
+      else if (isNoteMode(form.mode)) await saveNote(amount);
+      else if (editing) await saveEdit(amount);
+      else await saveNew(amount);
+      setOpen(false);
+      await qc.invalidateQueries();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "İşlem kaydedilemedi.");
+    } finally {
+      setBusy(false);
+    }
   }
 
+  /** Kasa ↔ banka transferi: tek yetkili kayıt yolu `post_finance_transfer`. */
+  async function saveTransfer(amount: number) {
+    const note = form.description.trim() || TRANSFER_CATEGORY;
+    if (editing) {
+      const transferId = editTransfer?.id ?? editing.ref_id;
+      if (!transferId) throw new Error("Virman kaydı bulunamadı.");
+      const cancelled = await supabase.rpc("revise_transfer", {
+        _id: transferId,
+        _amount: Number(editTransfer?.amount ?? editing.amount),
+        _description: editTransfer?.description ?? TRANSFER_CATEGORY,
+        _cancel: true,
+      });
+      if (cancelled.error) throw new Error(cancelled.error.message);
+    }
+    const posted = await supabase.rpc("post_finance_transfer", {
+      _source_kind: "cash",
+      _source_id: form.source_id,
+      _target_kind: "cash",
+      _target_id: form.target_id,
+      _amount: amount,
+      _description: note,
+    });
+    if (posted.error) throw new Error(posted.error.message);
+    if (posted.data) await setEntryDate("transfer", posted.data, form.date);
+    toast.success(editing ? "Virman güncellendi" : "Virman kaydedildi; hesaplar güncellendi");
+  }
+
+  /** Borç / alacak dekontu: cari bakiyesi `*_balance_adjustments` kaydıyla değişir. */
+  async function saveNote(amount: number) {
+    const isIncrease = form.mode === "debit_note";
+    const table =
+      form.party_kind === "customer"
+        ? "customer_balance_adjustments"
+        : "supplier_balance_adjustments";
+    const column = form.party_kind === "customer" ? "customer_id" : "supplier_id";
+    // `customer_balance_adjustments` üretilen veritabanı tiplerinde yok; tablo adı dinamik.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { error } = await (supabase.from as any)(table).insert({
+      [column]: form.party_id,
+      direction: isIncrease ? "increase" : "decrease",
+      amount,
+      description: (isIncrease ? "Borç Dekontu: " : "Alacak Dekontu: ") + form.description.trim(),
+    });
+    if (error) throw new Error(error.message);
+    toast.success(isIncrease ? "Borç dekontu işlendi" : "Alacak dekontu işlendi");
+  }
+
+  /** Yeni hareket: cari varsa cari kaydı, yoksa doğrudan kasa hareketi oluşur. */
+  async function saveNew(amount: number) {
+    const category = resolveCategory(form);
+    const customer = hasParty(form.customer_id)
+      ? (customers.data ?? []).find((c) => c.id === form.customer_id)
+      : undefined;
+    const supplier = hasParty(form.supplier_id)
+      ? (suppliers.data ?? []).find((s) => s.id === form.supplier_id)
+      : undefined;
+    if (form.direction === "in" && customer) {
+      await postCollection(customer.id, null, amount);
+      toast.success("Tahsilat kaydedildi; başlık Tahsilat, cari ve kasa güncellendi");
+      return;
+    }
+    if (form.direction === "out" && customer) {
+      await postCustomerRefund(customer.id, amount);
+      toast.success(
+        "Müşteri iadesi kaydedildi; başlık " +
+          CUSTOMER_REFUND_CATEGORY +
+          ", cari alacağı ve kasa güncellendi",
+      );
+      return;
+    }
+    if (form.direction === "out" && supplier) {
+      await postSupplierPayment(supplier.id, amount);
+      toast.success("Tedarikçi ödemesi kaydedildi; başlık Tedarikçi ödemesi");
+      return;
+    }
+    await postCashMovement(amount, category);
+    toast.success("Hareket kaydedildi");
+  }
+
+  /** Düzenleme: bağlı kayıtta hesap / yön / cari değişimi iptal + yeniden kayıt ile yapılır. */
+  async function saveEdit(amount: number) {
+    const m = editing!;
+    const category = resolveCategory(form);
+    const note = form.description.trim() || category;
+    const refType = m.ref_type ?? "";
+
+    const linkedId = m.ref_id ?? "";
+    if (refType && !refType.startsWith("virman") && !linkedId) {
+      throw new Error("Bağlı finans kaydı bulunamadı.");
+    }
+    // Müşteri iadesi yalnızca yeni kayıtta cari defterine işlenir. Mevcut kasa
+    // çıkışına müşteri bağlanırsa yalnızca başlığı değişir, cari bakiyesi
+    // güncellenmez; bu yüzden düzenleme sırasında engellenir.
+    if (!refType && form.direction === "out" && hasParty(form.customer_id)) {
+      throw new Error(
+        "Mevcut kasa hareketine müşteri bağlanamaz; kaydı silip 'Müşteri (iade)' ile yeniden oluşturun.",
+      );
+    }
+
+    if (refType.startsWith("virman")) {
+      if (editTransfer) {
+        const cancelled = await supabase.rpc("revise_transfer", {
+          _id: editTransfer.id,
+          _amount: Number(editTransfer.amount),
+          _description: editTransfer.description,
+          _cancel: true,
+        });
+        if (cancelled.error) throw new Error(cancelled.error.message);
+      } else {
+        const cancelled = await revise(m, true);
+        if (cancelled.error) throw new Error(cancelled.error.message);
+      }
+      await saveNew(amount);
+      return;
+    }
+
+    const linkedPayment =
+      refType === "payment" ? (custPayments.data ?? []).find((p) => p.id === m.ref_id) : undefined;
+    const customer = hasParty(form.customer_id)
+      ? (customers.data ?? []).find((c) => c.id === form.customer_id)
+      : undefined;
+    const nextSupplier = form.supplier_id || NO_PARTY;
+    const supplierChanged = nextSupplier !== (m.supplier_id ?? NO_PARTY);
+    const partyChanged =
+      refType === "payment"
+        ? Boolean(customer && linkedPayment && linkedPayment.customer_id !== customer.id)
+        : refType === "supplier_payment"
+          ? supplierChanged
+          : false;
+    const needsRepost =
+      Boolean(refType) &&
+      (form.account_id !== m.account_id || form.direction !== m.direction || partyChanged);
+
+    if (needsRepost) {
+      if (refType === "payment") {
+        const cancelled = await supabase.rpc("cancel_payment", {
+          _kind: "customer",
+          _id: linkedId,
+        });
+        if (cancelled.error) throw new Error(cancelled.error.message);
+        if (!customer) throw new Error("Müşteri seçin.");
+        await postCollection(customer.id, linkedPayment?.sale_id ?? null, amount);
+      } else {
+        const cancelled = await supabase.rpc("cancel_payment", {
+          _kind: "supplier",
+          _id: linkedId,
+        });
+        if (cancelled.error) throw new Error(cancelled.error.message);
+        const supplierId = hasParty(form.supplier_id) ? form.supplier_id : m.supplier_id;
+        if (!supplierId) throw new Error("Tedarikçi seçin.");
+        await postSupplierPayment(supplierId, amount);
+      }
+      toast.success("Hareket güncellendi; eski kayıt iptal edilip yenisi işlendi");
+      return;
+    }
+
+    const revised = await revise(m, false, note);
+    if (revised.error) throw new Error(revised.error.message);
+    if (refType === "payment") await setEntryDate("payment", m.ref_id ?? "", form.date);
+    else if (refType === "supplier_payment")
+      await setEntryDate("supplier_payment", m.ref_id ?? "", form.date);
+    else await setEntryDate("cash", m.id, form.date);
+    toast.success("Hareket güncellendi");
+  }
 
   async function remove() {
     if (!deleting) return;
@@ -251,90 +851,852 @@ export function CashWorkspace() {
     try {
       const { error } = await revise(deleting, true);
       if (error) throw error;
-      toast.success("Hareket silindi"); setDeleting(null); await qc.invalidateQueries();
-    } catch (err) { toast.error(err instanceof Error ? err.message : "Hareket silinemedi."); } finally { setBusy(false); }
+      toast.success("Hareket silindi");
+      setDeleting(null);
+      await qc.invalidateQueries();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Hareket silinemedi.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function addAccount(e: React.FormEvent) {
-    e.preventDefault(); setBusy(true);
-    const { error } = await supabase.from("cash_accounts").insert({ name: accountForm.name.trim(), kind: accountForm.kind });
-    setBusy(false); if (error) { toast.error(error.message); return; }
-    setAccountForm({ name: "", kind: accountForm.kind }); toast.success("Hesap eklendi"); await qc.invalidateQueries({ queryKey: ["cash_accounts"] });
+    e.preventDefault();
+    setBusy(true);
+    const { error } = await supabase
+      .from("cash_accounts")
+      .insert({ name: accountForm.name.trim(), kind: accountForm.kind });
+    setBusy(false);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    setAccountForm({ name: "", kind: accountForm.kind });
+    toast.success("Hesap eklendi");
+    await qc.invalidateQueries({ queryKey: ["cash_accounts"] });
   }
 
   async function addCategory(e: React.FormEvent) {
-    e.preventDefault(); const name = categoryName.trim(); if (!name) return;
-    setBusy(true); const { error } = await supabase.from("expense_categories").insert({ name }); setBusy(false);
-    if (error) { toast.error(error.code === "23505" ? "Bu gider başlığı zaten var." : error.message); return; }
-    setCategoryName(""); toast.success("Gider başlığı eklendi"); await qc.invalidateQueries({ queryKey: ["expense-categories"] });
+    e.preventDefault();
+    const name = categoryName.trim();
+    if (!name) return;
+    setBusy(true);
+    const { error } = await supabase.from("expense_categories").insert({ name });
+    setBusy(false);
+    if (error) {
+      toast.error(error.code === "23505" ? "Bu gider başlığı zaten var." : error.message);
+      return;
+    }
+    setCategoryName("");
+    toast.success("Gider başlığı eklendi");
+    await qc.invalidateQueries({ queryKey: ["expense-categories"] });
   }
-  return <section className="space-y-5">
-    <Tabs value={section} onValueChange={v => { setSection(v); setAccountFilter("all"); setPage(0); }}>
-      <TabsList className="h-auto w-full flex-wrap justify-start gap-1">{sections.map(s => <TabsTrigger key={s.key} value={s.key} className="gap-2 py-2"><s.icon className="h-4 w-4" />{s.label}</TabsTrigger>)}</TabsList>
-    </Tabs>
-    {error && <p role="alert" className="text-destructive">Finans bilgileri yüklenemedi.</p>}
-    {(section === "bank" || section === "cash" || section === "instruments") && (selectedAccounts.length ? <MoneyTotals values={selectedAccounts.map((a): [string, string] => [CASH_ACCOUNT_LABELS[a.kind] + " · " + a.name + (a.active ? "" : " · Pasif"), formatTL(a.balance)])} /> : !accounts.isPending && <p className="text-sm text-muted-foreground">Bu başlıkta hesap yok.</p>)}
-    <MoneyTotals values={[
-      [section === "bank" ? "Gelen Havale Toplamı" : "Giriş / Tahsilat Toplamı", formatTL(secIn)],
-      [section === "bank" ? "Giden Havale Toplamı" : "Çıkış / Ödeme Toplamı", formatTL(secOut)],
-      ["Net Fark (Gelen − Giden)", formatTL(secIn - secOut)],
-      ["Listelenen Hareket Sayısı", String(rows.length)],
-    ]} />
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <h2 className="font-display text-xl font-semibold">{sections.find(s => s.key === section)?.label} hareketleri</h2>
-      <div className="flex flex-wrap gap-2">
-        <Button variant="outline" onClick={printStatement}><Printer className="h-4 w-4" />Ekstre Yazdır</Button>
-        <Select value={accountFilter} onValueChange={v => { setAccountFilter(v); setPage(0); }}>
-          <SelectTrigger className="w-48" aria-label="Hesap filtresi"><SelectValue /></SelectTrigger>
-          <SelectContent><SelectItem value="all">Tüm hesaplar</SelectItem>{selectedAccounts.map(a => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}</SelectContent>
-        </Select>
-        {canWrite && <Button onClick={startNew} disabled={accounts.isPending || error}><Plus />Hareket ekle</Button>}
+
+  /** SQL dosyası henüz çalıştırılmadıysa anlaşılır bir uyarı döner. */
+  function manageError(error: { message?: string } | null, fallback: string) {
+    const message = error?.message ?? "";
+    if (/could not find the function|does not exist|schema cache/i.test(message)) {
+      return (
+        "Bu işlem için veritabanı güncellemesi gerekli: sql/finance-expense-admin.sql " +
+        "dosyasını Supabase SQL Editor'de bir kez çalıştırın."
+      );
+    }
+    return message || fallback;
+  }
+
+  /** Kaç hareket bu gider başlığını kullanıyor? */
+  const categoryUsage = (name: string) =>
+    (moves.data ?? []).filter((m) => (m.category ?? "") === name).length;
+  /** Kaç hareket bu hesapta kayıtlı? */
+  const accountUsage = (id: string) => (moves.data ?? []).filter((m) => m.account_id === id).length;
+
+  /** Hesap adı / türü düzenlenir; bakiye ve geçmiş hareketler değişmez. */
+  async function saveAccount(e: React.FormEvent) {
+    e.preventDefault();
+    if (!accountDialog) return;
+    const name = accountDialog.name.trim();
+    if (!name) {
+      toast.error("Hesap adı girin.");
+      return;
+    }
+    setManageBusy(true);
+    const { error } = await supabase
+      .from("cash_accounts")
+      .update({ name, kind: accountDialog.kind })
+      .eq("id", accountDialog.account.id);
+    setManageBusy(false);
+    if (error) {
+      toast.error(error.code === "23505" ? "Bu hesap adı zaten var." : error.message);
+      return;
+    }
+    setAccountDialog(null);
+    toast.success("Hesap güncellendi");
+    await qc.invalidateQueries({ queryKey: ["cash_accounts"] });
+  }
+
+  /** Hareketi olmayan hesap silinir; silinemezse pasife alma önerilir. */
+  async function removeAccount() {
+    if (!deletingAccount) return;
+    setManageBusy(true);
+    try {
+      // `delete_cash_account` üretilen tiplerde yok; yetki denetimini fonksiyon yapar.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { error } = await (supabase.rpc as any)("delete_cash_account", {
+        _id: deletingAccount.id,
+      });
+      if (error) throw new Error(error.message);
+      toast.success("Hesap silindi");
+      setDeletingAccount(null);
+      await qc.invalidateQueries();
+    } catch (err) {
+      toast.error(
+        manageError(err instanceof Error ? { message: err.message } : null, "Hesap silinemedi."),
+      );
+    } finally {
+      setManageBusy(false);
+    }
+  }
+
+  /** Hesabı pasife alır / yeniden açar; geçmiş hareketler korunur. */
+  async function setAccountActive(account: Tables<"cash_accounts">, active: boolean) {
+    setManageBusy(true);
+    const { error } = await supabase.from("cash_accounts").update({ active }).eq("id", account.id);
+    setManageBusy(false);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    setDeletingAccount(null);
+    toast.success(active ? "Hesap yeniden açıldı" : "Hesap pasife alındı");
+    await qc.invalidateQueries({ queryKey: ["cash_accounts"] });
+  }
+
+  /** Gider başlığı yeniden adlandırılır; mevcut hareketler de yeni başlığa taşınır. */
+  async function renameCategory(e: React.FormEvent) {
+    e.preventDefault();
+    if (!categoryDialog) return;
+    const old = categoryDialog.name;
+    const next = categoryDialog.next.trim();
+    if (!next || next === old) {
+      setCategoryDialog(null);
+      return;
+    }
+    setManageBusy(true);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { error } = await (supabase.rpc as any)("rename_expense_category", {
+      _old: old,
+      _new: next,
+    });
+    setManageBusy(false);
+    if (error) {
+      toast.error(manageError(error, "Gider başlığı güncellenemedi."));
+      return;
+    }
+    setCategoryDialog(null);
+    toast.success("Gider başlığı güncellendi; hareketler yeni başlığa taşındı");
+    await qc.invalidateQueries();
+  }
+
+  /** Gider başlığı silinir; kullanımdaki hareketler `Diğer` başlığına taşınır. */
+  async function removeCategory() {
+    if (!deletingCategory) return;
+    setManageBusy(true);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { error } = await (supabase.rpc as any)("delete_expense_category", {
+      _name: deletingCategory,
+    });
+    setManageBusy(false);
+    if (error) {
+      toast.error(manageError(error, "Gider başlığı silinemedi."));
+      return;
+    }
+    toast.success("Gider başlığı silindi");
+    setDeletingCategory(null);
+    await qc.invalidateQueries();
+  }
+  /** Gider özeti ve yönetim sekmelerinde hareket listesi gizlenir. */
+  const showLedger = ledgerSections.includes(section);
+  return (
+    <section className="space-y-5">
+      <Tabs
+        value={section}
+        onValueChange={(v) => {
+          setSection(v);
+          setAccountFilter("all");
+          setPage(0);
+        }}
+      >
+        <TabsList className="h-auto w-full flex-wrap justify-start gap-1">
+          {sections
+            .filter((s) => s.key !== "manage" || canWrite)
+            .map((s) => (
+              <TabsTrigger key={s.key} value={s.key} className="gap-2 py-2">
+                <s.icon className="h-4 w-4" />
+                {s.label}
+              </TabsTrigger>
+            ))}
+        </TabsList>
+      </Tabs>
+      {section === "expenses" && <ExpenseReport />}
+      {error && (
+        <p role="alert" className="text-destructive">
+          Finans bilgileri yüklenemedi.
+        </p>
+      )}
+      {(section === "bank" || section === "cash" || section === "instruments") &&
+        (selectedAccounts.length ? (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {selectedAccounts.map((a) => (
+              <Link
+                key={a.id}
+                to="/kasa-ekstre/$id"
+                params={{ id: a.id }}
+                className="group rounded-lg border bg-card px-3 py-2.5 transition hover:border-primary/60 hover:bg-muted/40"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="truncate text-xs text-muted-foreground">
+                      {CASH_ACCOUNT_LABELS[a.kind]}
+                      {a.active ? "" : " · Pasif"}
+                    </div>
+                    <div className="truncate font-medium">{a.name}</div>
+                  </div>
+                  <FileText className="h-4 w-4 shrink-0 text-muted-foreground group-hover:text-primary" />
+                </div>
+                <div className="mt-1 whitespace-nowrap text-lg font-semibold tabular-nums tracking-tight">
+                  {formatTL(a.balance)}
+                </div>
+                <div className="text-xs text-muted-foreground">Ekstre ve hareketler</div>
+              </Link>
+            ))}
+          </div>
+        ) : (
+          !accounts.isPending && (
+            <p className="text-sm text-muted-foreground">Bu başlıkta hesap yok.</p>
+          )
+        ))}
+      {showLedger && (
+        <>
+      <MoneyTotals
+        values={[
+          [
+            section === "bank" ? "Gelen Havale Toplamı" : "Giriş / Tahsilat Toplamı",
+            formatTL(secIn),
+          ],
+          [section === "bank" ? "Giden Havale Toplamı" : "Çıkış / Ödeme Toplamı", formatTL(secOut)],
+          ["Net Fark (Gelen − Giden)", formatTL(secIn - secOut)],
+          ["Listelenen Hareket Sayısı", String(rows.length)],
+        ]}
+      />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="font-display text-xl font-semibold">
+          {sections.find((s) => s.key === section)?.label} hareketleri
+        </h2>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={printStatement}>
+            <Printer className="h-4 w-4" />
+            Ekstre Yazdır
+          </Button>
+          <Select
+            value={accountFilter}
+            onValueChange={(v) => {
+              setAccountFilter(v);
+              setPage(0);
+            }}
+          >
+            <SelectTrigger className="w-48" aria-label="Hesap filtresi">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Tüm hesaplar</SelectItem>
+              {selectedAccounts.map((a) => (
+                <SelectItem key={a.id} value={a.id}>
+                  {a.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {canWrite && (
+            <Button onClick={startNew} disabled={accounts.isPending || error}>
+              <Plus />
+              Hareket ekle
+            </Button>
+          )}
+        </div>
       </div>
-    </div>
-    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-      <div className="relative lg:col-span-2"><Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" /><Input className="pl-8" placeholder="Akıllı arama: cari, açıklama, başlık, belge no veya tutar…" value={searchText} onChange={e => { setSearchText(e.target.value); setPage(0); }} /></div>
-      <Input type="date" aria-label="Başlangıç tarihi" value={dateFrom} onChange={e => { setDateFrom(e.target.value); setPage(0); }} />
-      <div className="flex gap-1"><Input type="date" aria-label="Bitiş tarihi" value={dateTo} onChange={e => { setDateTo(e.target.value); setPage(0); }} />{(searchText || dateFrom || dateTo || onlyPartyMoves) && <Button variant="ghost" size="icon" onClick={() => { setSearchText(""); setDateFrom(""); setDateTo(""); setOnlyPartyMoves(false); setPage(0); }}><X className="h-4 w-4" /></Button>}</div>
-    </div>
-    <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-muted-foreground"><input type="checkbox" checked={hasDate || onlyPartyMoves} disabled={hasDate} onChange={e => { setOnlyPartyMoves(e.target.checked); setPage(0); }} /><span>Sadece carisi (müşteri / tedarikçi) olan işlemleri göster {hasDate ? "(tarih seçiliyken otomatik aktif)" : ""}</span></label>
-    <Table>
-      <TableHeader><TableRow><TableHead>Tarih</TableHead><TableHead>Hesap</TableHead><TableHead>Tür / Başlık</TableHead><TableHead>Cari (Müşteri / Tedarikçi)</TableHead><TableHead>Açıklama / Vade</TableHead><TableHead className="text-right">Tutar</TableHead>{canWrite && <TableHead className="text-right">İşlemler</TableHead>}</TableRow></TableHeader>
-      <TableBody>
-        {visible.map(m => <TableRow key={m.id}>
-          <TableCell className="whitespace-nowrap">{formatDateTime(m.created_at)}</TableCell>
-          <TableCell>{accountMap.get(m.account_id)?.name}</TableCell>
-          <TableCell>{accountMap.get(m.account_id)?.kind === "bank" ? (m.direction === "in" ? "Gelen Havale" : "Giden Havale") : (m.direction === "in" ? "Giriş" : "Çıkış")}<div className="text-xs text-muted-foreground">{m.category}</div></TableCell>
-          <TableCell>{partyNameForMove(m)}</TableCell>
-          <TableCell className="max-w-60 whitespace-normal break-words">{cleanMoveDesc(m.description) || "—"}{m.document_no && <div className="text-xs text-muted-foreground">{m.document_no}</div>}{m.due_date && <div className="text-xs text-muted-foreground">Vade: {formatDate(m.due_date)}</div>}</TableCell>
-          <TableCell className={"whitespace-nowrap text-right font-medium " + (m.direction === "in" ? "text-primary" : "text-destructive")}>{m.direction === "in" ? "+" : "−"}{formatTL(m.amount)}</TableCell>
-          {canWrite && <TableCell><div className="flex justify-end gap-1"><Button variant="ghost" size="icon" aria-label="Hareketi düzenle" title="Hareketi düzenle" onClick={() => startEdit(m)}><Pencil /></Button><Button variant="ghost" size="icon" aria-label="Hareketi sil" title="Hareketi sil" onClick={() => setDeleting(m)}><Trash2 className="text-destructive" /></Button></div></TableCell>}
-        </TableRow>)}
-        {!visible.length && <TableRow><TableCell colSpan={canWrite ? 7 : 6} className="py-8 text-center text-muted-foreground">{moves.isPending || accounts.isPending ? "Yükleniyor…" : "Bu başlıkta hareket yok."}</TableCell></TableRow>}
-      </TableBody>
-    </Table>
-    {rows.length > 50 && <div className="flex items-center justify-end gap-3"><Button variant="outline" disabled={page === 0} onClick={() => setPage(p => p - 1)}>Önceki</Button><span className="text-sm">{page + 1} / {Math.ceil(rows.length / 50)}</span><Button variant="outline" disabled={(page + 1) * 50 >= rows.length} onClick={() => setPage(p => p + 1)}>Sonraki</Button></div>}
-    {canWrite && <div className="grid gap-6 border-t pt-5 lg:grid-cols-2"><form onSubmit={addAccount} className="space-y-3"><h2 className="font-semibold">Yeni hesap</h2><Input aria-label="Hesap adı" required maxLength={120} placeholder="Hesap adı" value={accountForm.name} onChange={e => setAccountForm({ ...accountForm, name: e.target.value })} /><Select value={accountForm.kind} onValueChange={kind => setAccountForm({ ...accountForm, kind })}><SelectTrigger aria-label="Hesap türü"><SelectValue /></SelectTrigger><SelectContent>{Object.entries(CASH_ACCOUNT_LABELS).map(([key, name]) => <SelectItem key={key} value={key}>{name}</SelectItem>)}</SelectContent></Select><Button type="submit" variant="outline" disabled={busy}><Plus />Hesap ekle</Button></form><form onSubmit={addCategory} className="space-y-3"><h2 className="font-semibold">Gider başlıkları</h2><p className="text-sm text-muted-foreground">{catNames.join(" · ")}</p><Input aria-label="Yeni gider başlığı" required maxLength={80} placeholder="Yeni gider başlığı" value={categoryName} onChange={e => setCategoryName(e.target.value)} /><Button type="submit" variant="outline" disabled={busy}><Plus />Başlık ekle</Button></form></div>}
-    <Dialog open={open} onOpenChange={value => { if (!busy) setOpen(value); }}><DialogContent className="max-h-[90dvh] max-w-sm overflow-y-auto"><DialogHeader><DialogTitle>{editing ? editTitle : "Finansal İşlem Ekle"}</DialogTitle><DialogDescription>Kasa, banka ve cari bakiyeler otomatik güncellenir.</DialogDescription></DialogHeader><form onSubmit={save} className="space-y-3">
-      <div className="space-y-1"><Label>İşlem Türü</Label><Select value={form.mode} onValueChange={v => setForm({ ...form, mode: v, direction: v === "in" ? "in" : "out", category: v === "in" ? "Tahsilat" : (form.category === "Tahsilat" ? "Diğer" : form.category) })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="in">Giriş / Tahsilat / Gelen Havale</SelectItem><SelectItem value="out">Çıkış / Gider / Ödeme / Giden Havale</SelectItem><SelectItem value="virman">Virman (Cari / Hesap Transferi)</SelectItem><SelectItem value="debit_note">Borç Dekontu (Cari Borçlandırma)</SelectItem><SelectItem value="credit_note">Alacak Dekontu (Cari Alacaklandırma)</SelectItem></SelectContent></Select></div>
-      {form.mode === "virman" ? (<>
-        <div className="space-y-1"><Label>Kimden (Kaynak Türü)</Label><Select value={form.source_kind} onValueChange={v => setForm({ ...form, source_kind: v, source_id: "" })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="customer">Müşteri</SelectItem><SelectItem value="supplier">Tedarikçi</SelectItem><SelectItem value="cash">Kasa / Banka</SelectItem></SelectContent></Select></div>
-        <div className="space-y-1"><Label>Kimden (Kaynak Cari / Hesap)</Label><Select value={form.source_id} onValueChange={v => setForm({ ...form, source_id: v })}><SelectTrigger><SelectValue placeholder="Seçin..." /></SelectTrigger><SelectContent>{(form.source_kind === "customer" ? (customers.data ?? []).map(c => ({ id: c.id, name: c.full_name })) : form.source_kind === "supplier" ? (suppliers.data ?? []).map(sp => ({ id: sp.id, name: sp.name })) : (accounts.data ?? []).filter(a => a.active).map(a => ({ id: a.id, name: a.name }))).map(o => <SelectItem key={o.id} value={o.id}>{o.name}</SelectItem>)}</SelectContent></Select></div>
-        <div className="space-y-1"><Label>Kime (Hedef Türü)</Label><Select value={form.target_kind} onValueChange={v => setForm({ ...form, target_kind: v, target_id: "" })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="supplier">Tedarikçi</SelectItem><SelectItem value="customer">Müşteri</SelectItem><SelectItem value="cash">Kasa / Banka</SelectItem></SelectContent></Select></div>
-        <div className="space-y-1"><Label>Kime (Hedef Cari / Hesap)</Label><Select value={form.target_id} onValueChange={v => setForm({ ...form, target_id: v })}><SelectTrigger><SelectValue placeholder="Seçin..." /></SelectTrigger><SelectContent>{(form.target_kind === "customer" ? (customers.data ?? []).map(c => ({ id: c.id, name: c.full_name })) : form.target_kind === "supplier" ? (suppliers.data ?? []).map(sp => ({ id: sp.id, name: sp.name })) : (accounts.data ?? []).filter(a => a.active).map(a => ({ id: a.id, name: a.name }))).map(o => <SelectItem key={o.id} value={o.id}>{o.name}</SelectItem>)}</SelectContent></Select></div>
-      </>) : (form.mode === "debit_note" || form.mode === "credit_note") ? (<>
-        <div className="space-y-1"><Label>Cari Türü</Label><Select value={form.party_kind} onValueChange={v => setForm({ ...form, party_kind: v, party_id: "" })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="customer">Müşteri</SelectItem><SelectItem value="supplier">Tedarikçi</SelectItem></SelectContent></Select></div>
-        <div className="space-y-1"><Label>Cari Seçin</Label><Select value={form.party_id} onValueChange={v => setForm({ ...form, party_id: v })}><SelectTrigger><SelectValue placeholder="Cari seçin..." /></SelectTrigger><SelectContent>{(form.party_kind === "customer" ? (customers.data ?? []).map(c => ({ id: c.id, name: c.full_name })) : (suppliers.data ?? []).map(sp => ({ id: sp.id, name: sp.name }))).map(o => <SelectItem key={o.id} value={o.id}>{o.name}</SelectItem>)}</SelectContent></Select></div>
-      </>) : (<>
-        <div className="space-y-1"><Label>Hesap</Label><Select value={form.account_id} onValueChange={account_id => setForm({ ...form, account_id })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{(accounts.data ?? []).filter(a => a.active || a.id === form.account_id).map(a => <SelectItem key={a.id} value={a.id}>{a.name} ({formatTL(a.balance)})</SelectItem>)}</SelectContent></Select></div>
-        <div className="space-y-1"><Label>Başlık / Kategori</Label><Select value={form.category} onValueChange={category => setForm({ ...form, category })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{catNames.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent></Select></div>
-        {form.direction === "in" && <div className="space-y-1"><Label>Müşteri (isteğe bağlı)</Label><AccountSearch title="Müşteri" hideLabel options={[{ key: "none", label: "Yok" }, ...(customers.data ?? []).filter(c => c.active || c.id === form.customer_id).map(c => ({ key: c.id, label: c.full_name }))]} value={form.customer_id} onChange={customer_id => setForm({ ...form, customer_id, category: customer_id !== "none" ? "Tahsilat" : form.category })} /></div>}
-        <div className="space-y-1"><Label>Tedarikçi (isteğe bağlı)</Label><AccountSearch title="Tedarikçi" hideLabel options={[{ key: "none", label: "Yok" }, ...(suppliers.data ?? []).filter(s => s.active || s.id === form.supplier_id).map(s => ({ key: s.id, label: s.name }))]} value={form.supplier_id} onChange={supplier_id => setForm({ ...form, supplier_id })} /></div>
-        {isInstrument && <div className="grid grid-cols-2 gap-2"><div className="space-y-1"><Label>Vade tarihi</Label><Input type="date" value={form.due_date} onChange={e => setForm({ ...form, due_date: e.target.value })} /></div><div className="space-y-1"><Label>Belge / çek no</Label><Input maxLength={80} value={form.document_no} onChange={e => setForm({ ...form, document_no: e.target.value })} /></div></div>}
-      </>)}
-      <div className="grid grid-cols-2 gap-2"><div className="space-y-1"><Label>Tarih</Label><Input type="date" required value={form.date} onChange={e => setForm({ ...form, date: e.target.value })} /></div><div className="space-y-1"><Label>Tutar (₺)</Label><Input required type="number" step="0.01" min="0.01" value={form.amount} onChange={e => setForm({ ...form, amount: e.target.value })} /></div></div>
-      <div className="space-y-1"><Label>Açıklama</Label><Input maxLength={400} value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} /></div>
-      <div className="flex justify-end gap-2 pt-2"><Button type="button" variant="outline" disabled={busy} onClick={() => setOpen(false)}>Vazgeç</Button><Button type="submit" disabled={busy}>{busy ? "Kaydediliyor…" : "Kaydet"}</Button></div>
-    </form></DialogContent></Dialog>
-    <Dialog open={Boolean(deleting)} onOpenChange={value => { if (!busy) setDeleting(null); }}><DialogContent><DialogHeader><DialogTitle>Hareket silinsin mi?</DialogTitle><DialogDescription>{deleting ? formatTL(deleting.amount) : ""} tutarındaki hareket kaldırılacak ve bakiye etkisi geri alınacak.</DialogDescription></DialogHeader><div className="flex justify-end gap-2"><Button variant="outline" disabled={busy} onClick={() => setDeleting(null)}>Vazgeç</Button><Button variant="destructive" disabled={busy} onClick={remove}><Trash2 />{busy ? "Siliniyor…" : "Sil"}</Button></div></DialogContent></Dialog>
-  </section>;
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="relative lg:col-span-2">
+          <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+          <Input
+            className="pl-8"
+            placeholder="Akıllı arama: cari, açıklama, başlık, belge no veya tutar…"
+            value={searchText}
+            onChange={(e) => {
+              setSearchText(e.target.value);
+              setPage(0);
+            }}
+          />
+        </div>
+        <Input
+          type="date"
+          aria-label="Başlangıç tarihi"
+          value={dateFrom}
+          onChange={(e) => {
+            setDateFrom(e.target.value);
+            setPage(0);
+          }}
+        />
+        <div className="flex gap-1">
+          <Input
+            type="date"
+            aria-label="Bitiş tarihi"
+            value={dateTo}
+            onChange={(e) => {
+              setDateTo(e.target.value);
+              setPage(0);
+            }}
+          />
+          {(searchText || dateFrom || dateTo || onlyPartyMoves) && (
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => {
+                setSearchText("");
+                setDateFrom("");
+                setDateTo("");
+                setOnlyPartyMoves(false);
+                setPage(0);
+              }}
+            >
+              <X className="h-4 w-4" />
+            </Button>
+          )}
+        </div>
+      </div>
+      <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+        <input
+          type="checkbox"
+          checked={hasDate || onlyPartyMoves}
+          disabled={hasDate}
+          onChange={(e) => {
+            setOnlyPartyMoves(e.target.checked);
+            setPage(0);
+          }}
+        />
+        <span>
+          Sadece carisi (müşteri / tedarikçi) olan işlemleri göster{" "}
+          {hasDate ? "(tarih seçiliyken otomatik aktif)" : ""}
+        </span>
+      </label>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Tarih</TableHead>
+            <TableHead>Hesap</TableHead>
+            <TableHead>Tür / Başlık</TableHead>
+            <TableHead>Cari (Müşteri / Tedarikçi)</TableHead>
+            <TableHead>Açıklama / Vade</TableHead>
+            <TableHead className="text-right">Tutar</TableHead>
+            {canWrite && <TableHead className="text-right">İşlemler</TableHead>}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {visible.map((m) => (
+            <TableRow key={m.id}>
+              <TableCell className="whitespace-nowrap">{formatDateTime(m.created_at)}</TableCell>
+              <TableCell>
+                <Link
+                  to="/kasa-ekstre/$id"
+                  params={{ id: m.account_id }}
+                  className="underline-offset-2 hover:underline"
+                >
+                  {accountMap.get(m.account_id)?.name}
+                </Link>
+              </TableCell>
+              <TableCell>
+                <div>{transferLabelFor(m) || moveKindLabel(m)}</div>
+                <div className="text-xs text-muted-foreground">
+                  {transferLabelFor(m) ? moveKindLabel(m) + " · " + (m.category ?? "") : m.category}
+                </div>
+              </TableCell>
+              <TableCell>{partyNameForMove(m)}</TableCell>
+              <TableCell className="max-w-60 whitespace-normal break-words">
+                {transferLabelFor(m) ? (
+                  <>
+                    <div className="font-medium">{transferLabelFor(m)}</div>
+                    <div className="text-xs text-muted-foreground">
+                      Karşı hesap: {transferCounterpartName(m) || "—"}
+                    </div>
+                  </>
+                ) : null}
+                {cleanMoveDesc(m.description) ? (
+                  <div>{cleanMoveDesc(m.description)}</div>
+                ) : transferLabelFor(m) ? null : (
+                  <div>—</div>
+                )}
+                {m.document_no && (
+                  <div className="text-xs text-muted-foreground">{m.document_no}</div>
+                )}
+                {m.due_date && (
+                  <div className="text-xs text-muted-foreground">
+                    Vade: {formatDate(m.due_date)}
+                  </div>
+                )}
+              </TableCell>
+              <TableCell
+                className={
+                  "whitespace-nowrap text-right font-medium " +
+                  (m.direction === "in" ? "text-primary" : "text-destructive")
+                }
+              >
+                {m.direction === "in" ? "+" : "−"}
+                {formatTL(m.amount)}
+              </TableCell>
+              {canWrite && (
+                <TableCell>
+                  <div className="flex justify-end gap-1">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label="Hareketi düzenle"
+                      title="Hareketi düzenle"
+                      onClick={() => startEdit(m)}
+                    >
+                      <Pencil />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label="Hareketi sil"
+                      title="Hareketi sil"
+                      onClick={() => setDeleting(m)}
+                    >
+                      <Trash2 className="text-destructive" />
+                    </Button>
+                  </div>
+                </TableCell>
+              )}
+            </TableRow>
+          ))}
+          {!visible.length && (
+            <TableRow>
+              <TableCell
+                colSpan={canWrite ? 7 : 6}
+                className="py-8 text-center text-muted-foreground"
+              >
+                {moves.isPending || accounts.isPending ? "Yükleniyor…" : "Bu başlıkta hareket yok."}
+              </TableCell>
+            </TableRow>
+          )}
+        </TableBody>
+      </Table>
+      {rows.length > 50 && (
+        <div className="flex items-center justify-end gap-3">
+          <Button variant="outline" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>
+            Önceki
+          </Button>
+          <span className="text-sm">
+            {page + 1} / {Math.ceil(rows.length / 50)}
+          </span>
+          <Button
+            variant="outline"
+            disabled={(page + 1) * 50 >= rows.length}
+            onClick={() => setPage((p) => p + 1)}
+          >
+            Sonraki
+          </Button>
+        </div>
+      )}
+        </>
+      )}
+      {canWrite && section === "manage" && (
+        <div className="space-y-4">
+          <div className="max-w-xl">
+            <h2 className="font-display text-xl font-semibold">Hesap &amp; başlık yönetimi</h2>
+            <p className="text-sm text-muted-foreground">
+              Hesap adı ve türü ile gider başlıkları burada yönetilir; bakiye ve hareket geçmişi
+              değişmez.
+            </p>
+          </div>
+          <div className="grid gap-6 lg:grid-cols-2">
+          <div className="space-y-4">
+            <form onSubmit={addAccount} className="space-y-3">
+              <h2 className="font-semibold">Yeni hesap</h2>
+              <Input
+                aria-label="Hesap adı"
+                required
+                maxLength={120}
+                placeholder="Hesap adı"
+                value={accountForm.name}
+                onChange={(e) => setAccountForm({ ...accountForm, name: e.target.value })}
+              />
+              <Select
+                value={accountForm.kind}
+                onValueChange={(kind) => setAccountForm({ ...accountForm, kind })}
+              >
+                <SelectTrigger aria-label="Hesap türü">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {Object.entries(CASH_ACCOUNT_LABELS).map(([key, name]) => (
+                    <SelectItem key={key} value={key}>
+                      {name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Button type="submit" variant="outline" disabled={busy}>
+                <Plus />
+                Hesap ekle
+              </Button>
+            </form>
+            <div className="space-y-2">
+              <h2 className="font-semibold">Hesap yönetimi</h2>
+              <p className="text-sm text-muted-foreground">
+                Ad ve tür düzenlenebilir; bakiye ve geçmiş hareketler değişmez.
+              </p>
+              <ul className="divide-y rounded-lg border">
+                {(accounts.data ?? []).map((a) => (
+                  <li key={a.id} className="flex items-center justify-between gap-2 px-3 py-2">
+                    <div className="min-w-0">
+                      <div className="truncate font-medium">
+                        {a.name}
+                        {a.active ? "" : " · Pasif"}
+                      </div>
+                      <div className="text-xs text-muted-foreground">
+                        {CASH_ACCOUNT_LABELS[a.kind]} · {formatTL(a.balance)} · {accountUsage(a.id)}{" "}
+                        hareket
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 gap-1">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label={a.name + " hesabını düzenle"}
+                        title="Hesabı düzenle"
+                        onClick={() => setAccountDialog({ account: a, name: a.name, kind: a.kind })}
+                      >
+                        <Pencil />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label={a.name + " hesabını sil"}
+                        title="Hesabı sil / pasife al"
+                        onClick={() => setDeletingAccount(a)}
+                      >
+                        <Trash2 className="text-destructive" />
+                      </Button>
+                    </div>
+                  </li>
+                ))}
+                {!accounts.data?.length && (
+                  <li className="px-3 py-2 text-sm text-muted-foreground">Hesap yok.</li>
+                )}
+              </ul>
+            </div>
+          </div>
+          <div className="space-y-4">
+            <form onSubmit={addCategory} className="space-y-3">
+              <h2 className="font-semibold">Gider başlıkları</h2>
+              <p className="text-sm text-muted-foreground">
+                Kendi eklediğiniz başlıklar düzenlenebilir ve silinebilir; varsayılan başlıklar
+                yalnızca listelenir.
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {catNames.map((name) => {
+                  const custom = (categories.data ?? []).some((c) => c.name === name);
+                  return (
+                    <span
+                      key={name}
+                      className="inline-flex items-center gap-1 rounded-full border bg-muted/40 px-2 py-0.5 text-xs"
+                    >
+                      {name}
+                      {custom ? (
+                        <>
+                          <button
+                            type="button"
+                            aria-label={name + " başlığını düzenle"}
+                            title="Başlığı düzenle"
+                            className="text-muted-foreground hover:text-foreground"
+                            onClick={() => setCategoryDialog({ name, next: name })}
+                          >
+                            <Pencil className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={name + " başlığını sil"}
+                            title="Başlığı sil"
+                            className="text-destructive"
+                            onClick={() => setDeletingCategory(name)}
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </>
+                      ) : (
+                        <span className="text-muted-foreground" title="Varsayılan başlık">
+                          ·
+                        </span>
+                      )}
+                    </span>
+                  );
+                })}
+              </div>
+              <Input
+                aria-label="Yeni gider başlığı"
+                required
+                maxLength={80}
+                placeholder="Yeni gider başlığı"
+                value={categoryName}
+                onChange={(e) => setCategoryName(e.target.value)}
+              />
+              <Button type="submit" variant="outline" disabled={busy}>
+                <Plus />
+                Başlık ekle
+              </Button>
+            </form>
+          </div>
+        </div>
+        </div>
+      )}
+      <FinanceEntryDialog
+        open={open}
+        onOpenChange={setOpen}
+        title={editTitle}
+        value={form}
+        onChange={setForm}
+        accounts={accounts.data ?? []}
+        customers={(customers.data ?? []).map((c) => ({
+          id: c.id,
+          name: c.full_name,
+          active: c.active,
+        }))}
+        suppliers={(suppliers.data ?? []).map((s) => ({
+          id: s.id,
+          name: s.name,
+          active: s.active,
+        }))}
+        categories={catNames}
+        modes={dialogModes}
+        busy={busy}
+        onSubmit={save}
+        submitLabel={editing ? "Güncelle" : "Kaydet"}
+      />
+      <Dialog
+        open={Boolean(deleting)}
+        onOpenChange={(value) => {
+          if (!busy) setDeleting(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Hareket silinsin mi?</DialogTitle>
+            <DialogDescription>
+              {deleting ? formatTL(deleting.amount) : ""} tutarındaki hareket kaldırılacak ve bakiye
+              etkisi geri alınacak.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" disabled={busy} onClick={() => setDeleting(null)}>
+              Vazgeç
+            </Button>
+            <Button variant="destructive" disabled={busy} onClick={remove}>
+              <Trash2 />
+              {busy ? "Siliniyor…" : "Sil"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+      <Dialog
+        open={Boolean(accountDialog)}
+        onOpenChange={(value) => {
+          if (!value && !manageBusy) setAccountDialog(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Hesabı düzenle</DialogTitle>
+            <DialogDescription>
+              Ad ve tür tüm ekranlarda güncellenir; bakiye ve geçmiş hareketler değişmez.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={saveAccount} className="space-y-3">
+            <Input
+              aria-label="Hesap adı"
+              required
+              maxLength={120}
+              placeholder="Hesap adı"
+              value={accountDialog?.name ?? ""}
+              onChange={(e) =>
+                setAccountDialog((current) =>
+                  current ? { ...current, name: e.target.value } : current,
+                )
+              }
+            />
+            <Select
+              value={accountDialog?.kind ?? "cash"}
+              onValueChange={(kind) =>
+                setAccountDialog((current) => (current ? { ...current, kind } : current))
+              }
+            >
+              <SelectTrigger aria-label="Hesap türü">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {Object.entries(CASH_ACCOUNT_LABELS).map(([key, name]) => (
+                  <SelectItem key={key} value={key}>
+                    {name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={manageBusy}
+                onClick={() => setAccountDialog(null)}
+              >
+                Vazgeç
+              </Button>
+              <Button type="submit" disabled={manageBusy}>
+                {manageBusy ? "Kaydediliyor…" : "Kaydet"}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+      <Dialog
+        open={Boolean(deletingAccount)}
+        onOpenChange={(value) => {
+          if (!value && !manageBusy) setDeletingAccount(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Hesap silinsin mi?</DialogTitle>
+            <DialogDescription>
+              {deletingAccount
+                ? deletingAccount.name +
+                  " hesabında " +
+                  accountUsage(deletingAccount.id) +
+                  " hareket kayıtlı. Hareketi olan hesap silinemez; pasife alarak yeni kayıtlarda " +
+                  "gizleyebilirsiniz."
+                : ""}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button
+              variant="outline"
+              disabled={manageBusy}
+              onClick={() => setDeletingAccount(null)}
+            >
+              Vazgeç
+            </Button>
+            {deletingAccount && accountUsage(deletingAccount.id) > 0 && (
+              <Button
+                variant="outline"
+                disabled={manageBusy}
+                onClick={() => setAccountActive(deletingAccount, !deletingAccount.active)}
+              >
+                {deletingAccount.active ? "Pasife al" : "Yeniden aç"}
+              </Button>
+            )}
+            <Button
+              variant="destructive"
+              disabled={manageBusy || !deletingAccount || accountUsage(deletingAccount.id) > 0}
+              onClick={removeAccount}
+            >
+              <Trash2 />
+              {manageBusy ? "Siliniyor…" : "Sil"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(categoryDialog)}
+        onOpenChange={(value) => {
+          if (!value && !manageBusy) setCategoryDialog(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Gider başlığını düzenle</DialogTitle>
+            <DialogDescription>
+              {categoryDialog
+                ? categoryDialog.name +
+                  " başlığı " +
+                  categoryUsage(categoryDialog.name) +
+                  " harekette kullanılıyor; kaydettiğinizde bu hareketler de yeni başlığa taşınır."
+                : ""}
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={renameCategory} className="space-y-3">
+            <Input
+              aria-label="Gider başlığı"
+              required
+              maxLength={80}
+              placeholder="Gider başlığı"
+              value={categoryDialog?.next ?? ""}
+              onChange={(e) =>
+                setCategoryDialog((current) =>
+                  current ? { ...current, next: e.target.value } : current,
+                )
+              }
+            />
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={manageBusy}
+                onClick={() => setCategoryDialog(null)}
+              >
+                Vazgeç
+              </Button>
+              <Button type="submit" disabled={manageBusy}>
+                {manageBusy ? "Kaydediliyor…" : "Kaydet"}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+      <Dialog
+        open={Boolean(deletingCategory)}
+        onOpenChange={(value) => {
+          if (!value && !manageBusy) setDeletingCategory(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Gider başlığı silinsin mi?</DialogTitle>
+            <DialogDescription>
+              {deletingCategory
+                ? deletingCategory +
+                  " başlığı listeden kaldırılacak. " +
+                  categoryUsage(deletingCategory) +
+                  " hareket bu başlığı kullanıyor; bu hareketler silinmez, başlıkları 'Diğer' olur."
+                : ""}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-end gap-2">
+            <Button
+              variant="outline"
+              disabled={manageBusy}
+              onClick={() => setDeletingCategory(null)}
+            >
+              Vazgeç
+            </Button>
+            <Button variant="destructive" disabled={manageBusy} onClick={removeCategory}>
+              <Trash2 />
+              {manageBusy ? "Siliniyor…" : "Sil"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </section>
+  );
 }

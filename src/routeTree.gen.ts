@@ -30,6 +30,7 @@ import { Route as AppTedarikcilerRouteImport } from './routes/_app.tedarikciler'
 import { Route as AppUrunlerRouteImport } from './routes/_app.urunler'
 import { Route as AppVirmanRouteImport } from './routes/_app.virman'
 import { Route as AppCariIdRouteImport } from './routes/_app.cari.$id'
+import { Route as AppKasaEkstreIdRouteImport } from './routes/_app.kasa-ekstre.$id'
 import { Route as AppSatislarIndexRouteImport } from './routes/_app.satislar.index'
 import { Route as AppSatislarIdRouteImport } from './routes/_app.satislar.$id'
 import { Route as AppSatislarYeniRouteImport } from './routes/_app.satislar.yeni'
@@ -140,6 +141,11 @@ const AppCariIdRoute = AppCariIdRouteImport.update({
   path: '/cari/$id',
   getParentRoute: () => AppRoute,
 } as any)
+const AppKasaEkstreIdRoute = AppKasaEkstreIdRouteImport.update({
+  id: '/kasa-ekstre/$id',
+  path: '/kasa-ekstre/$id',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppSatislarIndexRoute = AppSatislarIndexRouteImport.update({
   id: '/satislar/',
   path: '/satislar/',
@@ -187,6 +193,7 @@ export interface FileRoutesByFullPath {
   '/urunler': typeof AppUrunlerRoute
   '/virman': typeof AppVirmanRoute
   '/cari/$id': typeof AppCariIdRoute
+  '/kasa-ekstre/$id': typeof AppKasaEkstreIdRoute
   '/satislar/$id': typeof AppSatislarIdRoute
   '/satislar/yeni': typeof AppSatislarYeniRoute
   '/tedarikci-cari/$id': typeof AppTedarikciCariIdRoute
@@ -214,6 +221,7 @@ export interface FileRoutesByTo {
   '/urunler': typeof AppUrunlerRoute
   '/virman': typeof AppVirmanRoute
   '/cari/$id': typeof AppCariIdRoute
+  '/kasa-ekstre/$id': typeof AppKasaEkstreIdRoute
   '/satislar/$id': typeof AppSatislarIdRoute
   '/satislar/yeni': typeof AppSatislarYeniRoute
   '/tedarikci-cari/$id': typeof AppTedarikciCariIdRoute
@@ -243,6 +251,7 @@ export interface FileRoutesById {
   '/_app/urunler': typeof AppUrunlerRoute
   '/_app/virman': typeof AppVirmanRoute
   '/_app/cari/$id': typeof AppCariIdRoute
+  '/_app/kasa-ekstre/$id': typeof AppKasaEkstreIdRoute
   '/_app/satislar/$id': typeof AppSatislarIdRoute
   '/_app/satislar/yeni': typeof AppSatislarYeniRoute
   '/_app/tedarikci-cari/$id': typeof AppTedarikciCariIdRoute
@@ -272,6 +281,7 @@ export interface FileRouteTypes {
     | '/urunler'
     | '/virman'
     | '/cari/$id'
+    | '/kasa-ekstre/$id'
     | '/satislar/$id'
     | '/satislar/yeni'
     | '/tedarikci-cari/$id'
@@ -299,6 +309,7 @@ export interface FileRouteTypes {
     | '/urunler'
     | '/virman'
     | '/cari/$id'
+    | '/kasa-ekstre/$id'
     | '/satislar/$id'
     | '/satislar/yeni'
     | '/tedarikci-cari/$id'
@@ -327,6 +338,7 @@ export interface FileRouteTypes {
     | '/_app/urunler'
     | '/_app/virman'
     | '/_app/cari/$id'
+    | '/_app/kasa-ekstre/$id'
     | '/_app/satislar/$id'
     | '/_app/satislar/yeni'
     | '/_app/tedarikci-cari/$id'
@@ -491,6 +503,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppCariIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/kasa-ekstre/$id': {
+      id: '/_app/kasa-ekstre/$id'
+      path: '/kasa-ekstre/$id'
+      fullPath: '/kasa-ekstre/$id'
+      preLoaderRoute: typeof AppKasaEkstreIdRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/satislar/': {
       id: '/_app/satislar/'
       path: '/satislar'
@@ -547,6 +566,7 @@ interface AppRouteChildren {
   AppUrunlerRoute: typeof AppUrunlerRoute
   AppVirmanRoute: typeof AppVirmanRoute
   AppCariIdRoute: typeof AppCariIdRoute
+  AppKasaEkstreIdRoute: typeof AppKasaEkstreIdRoute
   AppSatislarIdRoute: typeof AppSatislarIdRoute
   AppSatislarYeniRoute: typeof AppSatislarYeniRoute
   AppTedarikciCariIdRoute: typeof AppTedarikciCariIdRoute
@@ -571,6 +591,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppUrunlerRoute: AppUrunlerRoute,
   AppVirmanRoute: AppVirmanRoute,
   AppCariIdRoute: AppCariIdRoute,
+  AppKasaEkstreIdRoute: AppKasaEkstreIdRoute,
   AppSatislarIdRoute: AppSatislarIdRoute,
   AppSatislarYeniRoute: AppSatislarYeniRoute,
   AppTedarikciCariIdRoute: AppTedarikciCariIdRoute,

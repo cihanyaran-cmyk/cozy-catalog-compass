@@ -1,1 +1,226 @@
-import { useId, useState } from "react";import { useQuery, useQueryClient } from "@tanstack/react-query";import { Pencil, Trash2 } from "lucide-react";import { toast } from "sonner";import { supabase } from "@/integrations/supabase/client";import { useAuth } from "@/lib/auth";import type { EditableTransfer } from "@/lib/transfer-history";import { Button } from "@/components/ui/button";import { Input } from "@/components/ui/input";import { Label } from "@/components/ui/label";import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";export function usePartyTransfers(kind: "customer" | "supplier", id: string) {return useQuery({ queryKey: ["finance-transfers", kind, id], queryFn: async () => {const { data, error } = await supabase.from("finance_transfers").select("id,amount,description,cancelled_at,created_at,source_kind,source_id,target_kind,target_id").or("and(source_kind.eq."+kind+",source_id.eq."+id+"),and(target_kind.eq."+kind+",target_id.eq."+id+")");if (error) throw error;return data ?? [];} });}export function TransferEditButton({ transfer }: { transfer: EditableTransfer }) {const { hasRole } = useAuth();const qc = useQueryClient();const fieldId = useId();const [open, setOpen] = useState(false);const [amount, setAmount] = useState(String(transfer.amount));const [description, setDescription] = useState(transfer.description);const [sourceKind, setSourceKind] = useState(transfer.source_kind ?? "customer");const [sourceId, setSourceId] = useState(transfer.source_id ?? "");const [targetKind, setTargetKind] = useState(transfer.target_kind ?? "supplier");const [targetId, setTargetId] = useState(transfer.target_id ?? "");const toDay = (v?: string) => v ? new Date(v).toLocaleDateString("en-CA", { timeZone: "Europe/Istanbul" }) : "";const [date, setDate] = useState(toDay(transfer.created_at));const [busy, setBusy] = useState(false);const parties = useQuery({ queryKey: ["transfer-parties-lookup"], enabled: open, queryFn: async () => {const [c, s, a] = await Promise.all([supabase.from("customers").select("id,full_name").order("full_name"),supabase.from("suppliers").select("id,name").order("name"),supabase.from("cash_accounts").select("id,name").order("name")]);return { customer: (c.data ?? []).map(x => ({ id: x.id, name: x.full_name })), supplier: (s.data ?? []).map(x => ({ id: x.id, name: x.name })), account: (a.data ?? []).map(x => ({ id: x.id, name: x.name })) };} });if (!hasRole("accounting") || transfer.cancelled_at) return null;const sourceOptions = parties.data?.[sourceKind as "customer" | "supplier" | "account"] ?? [];const targetOptions = parties.data?.[targetKind as "customer" | "supplier" | "account"] ?? [];async function revise(cancel: boolean) {if (cancel && !window.confirm("Bu virman silinsin mi? Hesaplar otomatik geri alınır.")) return;setBusy(true);try {const partyChanged = !cancel && sourceId && targetId && (sourceKind !== transfer.source_kind || sourceId !== transfer.source_id || targetKind !== transfer.target_kind || targetId !== transfer.target_id);if (partyChanged) {const cRes = await supabase.rpc("revise_transfer", { _id: transfer.id, _amount: Number(transfer.amount), _description: transfer.description, _cancel: true });if (cRes.error) { toast.error(cRes.error.message); return; }const nRes = await supabase.rpc("post_finance_transfer", { _source_kind: sourceKind, _source_id: sourceId, _target_kind: targetKind, _target_id: targetId, _amount: Number(amount), _description: description });if (nRes.error) { toast.error(nRes.error.message); await qc.invalidateQueries(); return; }} else {const { error } = await supabase.rpc("revise_transfer", { _id: transfer.id, _amount: Number(amount), _description: description, _cancel: cancel });if (error) { toast.error(error.message); return; }if (!cancel && date && date !== toDay(transfer.created_at)) {const r = await supabase.rpc("set_transfer_date", { _id: transfer.id, _date: date });if (r.error) { toast.error("Tutar kaydedildi ama tarih değiştirilemedi: " + r.error.message); await qc.invalidateQueries(); return; }}}toast.success(cancel ? "Virman silindi" : "Virman güncellendi");setOpen(false);await qc.invalidateQueries();} catch {toast.error("Virman kaydedilemedi. Lütfen tekrar deneyin.");} finally { setBusy(false); }}return <span className="inline-flex shrink-0 align-middle print:hidden"><Button variant="ghost" size="icon" aria-label="Virmanı düzenle" title="Virmanı düzenle" disabled={busy} onClick={() => { setAmount(String(transfer.amount)); setDescription(transfer.description); setSourceKind(transfer.source_kind ?? "customer"); setSourceId(transfer.source_id ?? ""); setTargetKind(transfer.target_kind ?? "supplier"); setTargetId(transfer.target_id ?? ""); setDate(toDay(transfer.created_at)); setOpen(true); }}><Pencil /></Button><Dialog open={open} onOpenChange={v => { if (!busy) setOpen(v); }}><DialogContent className="max-h-[90dvh] max-w-sm overflow-y-auto"><DialogHeader><DialogTitle>{transfer.source_kind === "cash" && transfer.target_kind === "customer" ? "Finansal İşlemi Düzenle" : "Virmanı düzenle"}</DialogTitle><DialogDescription>Kasa, banka ve cari bakiyeler otomatik düzeltilir.</DialogDescription></DialogHeader><form onSubmit={e => { e.preventDefault(); void revise(false); }} className="space-y-3"><div className="space-y-1"><Label>Kimden (Kaynak Türü)</Label><Select value={sourceKind} onValueChange={v => { setSourceKind(v); setSourceId(""); }}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="customer">Müşteri</SelectItem><SelectItem value="supplier">Tedarikçi</SelectItem><SelectItem value="account">Kasa / Banka</SelectItem></SelectContent></Select></div><div className="space-y-1"><Label>Kimden (Kaynak Cari / Hesap)</Label><Select value={sourceId} onValueChange={setSourceId}><SelectTrigger><SelectValue placeholder="Kimden seçin..." /></SelectTrigger><SelectContent>{sourceOptions.map(o => <SelectItem key={o.id} value={o.id}>{o.name}</SelectItem>)}</SelectContent></Select></div><div className="space-y-1"><Label>Kime (Hedef Türü)</Label><Select value={targetKind} onValueChange={v => { setTargetKind(v); setTargetId(""); }}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="supplier">Tedarikçi</SelectItem><SelectItem value="customer">Müşteri</SelectItem><SelectItem value="account">Kasa / Banka</SelectItem></SelectContent></Select></div><div className="space-y-1"><Label>Kime (Hedef Cari / Hesap)</Label><Select value={targetId} onValueChange={setTargetId}><SelectTrigger><SelectValue placeholder="Kime seçin..." /></SelectTrigger><SelectContent>{targetOptions.map(o => <SelectItem key={o.id} value={o.id}>{o.name}</SelectItem>)}</SelectContent></Select></div><div className="space-y-1"><Label htmlFor={fieldId+"-amount"}>Tutar</Label><Input id={fieldId+"-amount"} type="number" min="0.01" step="0.01" required value={amount} onChange={e => setAmount(e.target.value)} /></div><div className="space-y-1"><Label htmlFor={fieldId+"-date"}>Tarih</Label><Input id={fieldId+"-date"} type="date" required value={date} onChange={e => setDate(e.target.value)} /></div><div className="space-y-1"><Label htmlFor={fieldId+"-note"}>Açıklama</Label><Input id={fieldId+"-note"} minLength={3} maxLength={500} required value={description} onChange={e => setDescription(e.target.value)} /></div><Button type="submit" className="w-full" disabled={busy || !sourceId || !targetId}>{busy ? "Kaydediliyor..." : "Kaydet"}</Button><Button type="button" variant="destructive" className="w-full" disabled={busy} onClick={() => void revise(true)}><Trash2 />Sil</Button></form></DialogContent></Dialog></span>;}
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Pencil } from "lucide-react";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/lib/auth";
+import type { EditableTransfer } from "@/lib/transfer-history";
+import { FinanceEntryDialog } from "@/components/app/FinanceEntryDialog";
+import { Button } from "@/components/ui/button";
+import {
+  TRANSFER_CATEGORY,
+  cleanEntryDescription,
+  denormalizeEndpointKind,
+  normalizeEndpointKind,
+  type FinanceEntryValues,
+} from "@/lib/finance-entry";
+
+const toDay = (value?: string) =>
+  value ? new Date(value).toLocaleDateString("en-CA", { timeZone: "Europe/Istanbul" }) : "";
+
+export function usePartyTransfers(kind: "customer" | "supplier", id: string) {
+  return useQuery({
+    queryKey: ["finance-transfers", kind, id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("finance_transfers")
+        .select(
+          "id,amount,description,cancelled_at,created_at,source_kind,source_id,target_kind,target_id",
+        )
+        .or(
+          "and(source_kind.eq." +
+            kind +
+            ",source_id.eq." +
+            id +
+            "),and(target_kind.eq." +
+            kind +
+            ",target_id.eq." +
+            id +
+            ")",
+        );
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+}
+
+function valuesFor(transfer: EditableTransfer): FinanceEntryValues {
+  return {
+    mode: "virman",
+    account_id: "",
+    direction: "out",
+    category: TRANSFER_CATEGORY,
+    amount: String(transfer.amount),
+    description: cleanEntryDescription(transfer.description),
+    supplier_id: "none",
+    customer_id: "none",
+    source_kind: normalizeEndpointKind(transfer.source_kind),
+    source_id: transfer.source_id ?? "",
+    target_kind: normalizeEndpointKind(transfer.target_kind),
+    target_id: transfer.target_id ?? "",
+    party_kind: "customer",
+    party_id: "",
+    due_date: "",
+    document_no: "",
+    date: toDay(transfer.created_at),
+  };
+}
+
+export function TransferEditButton({ transfer }: { transfer: EditableTransfer }) {
+  const { hasRole } = useAuth();
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [form, setForm] = useState<FinanceEntryValues>(() => valuesFor(transfer));
+
+  const parties = useQuery({
+    queryKey: ["transfer-parties-lookup"],
+    enabled: open,
+    queryFn: async () => {
+      const [c, s, a] = await Promise.all([
+        supabase.from("customers").select("id,full_name,active").order("full_name"),
+        supabase.from("suppliers").select("id,name,active").order("name"),
+        supabase.from("cash_accounts").select("id,name,kind,active").order("name"),
+      ]);
+      return {
+        customer: (c.data ?? []).map((x) => ({ id: x.id, name: x.full_name, active: x.active })),
+        supplier: (s.data ?? []).map((x) => ({ id: x.id, name: x.name, active: x.active })),
+        account: (a.data ?? []).map((x) => ({
+          id: x.id,
+          name: x.name,
+          kind: x.kind,
+          active: x.active,
+        })),
+      };
+    },
+  });
+
+  if (!hasRole("accounting") || transfer.cancelled_at) return null;
+
+  async function save(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const amount = Number(form.amount);
+    if (!form.source_id || !form.target_id || !(amount > 0)) {
+      toast.error("Kimden, kime ve geçerli tutar girin.");
+      return;
+    }
+    const sourceKind = denormalizeEndpointKind(form.source_kind);
+    const targetKind = denormalizeEndpointKind(form.target_kind);
+    if (sourceKind === targetKind && form.source_id === form.target_id) {
+      toast.error("Kaynak ve hedef aynı olamaz.");
+      return;
+    }
+    const description = form.description.trim() || TRANSFER_CATEGORY;
+    setBusy(true);
+    try {
+      const endpointsChanged =
+        sourceKind !== (transfer.source_kind ?? "customer") ||
+        form.source_id !== (transfer.source_id ?? "") ||
+        targetKind !== (transfer.target_kind ?? "supplier") ||
+        form.target_id !== (transfer.target_id ?? "");
+      if (!endpointsChanged) {
+        const revised = await supabase.rpc("revise_transfer", {
+          _id: transfer.id,
+          _amount: amount,
+          _description: description,
+          _cancel: false,
+        });
+        if (revised.error) throw new Error(revised.error.message);
+        if (form.date && form.date !== toDay(transfer.created_at)) {
+          const dated = await supabase.rpc("set_transfer_date", {
+            _id: transfer.id,
+            _date: form.date,
+          });
+          if (dated.error)
+            toast.error("Tutar kaydedildi ama tarih değiştirilemedi: " + dated.error.message);
+        }
+      } else {
+        const cancelled = await supabase.rpc("revise_transfer", {
+          _id: transfer.id,
+          _amount: Number(transfer.amount),
+          _description: transfer.description,
+          _cancel: true,
+        });
+        if (cancelled.error) throw new Error(cancelled.error.message);
+        const posted = await supabase.rpc("post_finance_transfer", {
+          _source_kind: sourceKind,
+          _source_id: form.source_id,
+          _target_kind: targetKind,
+          _target_id: form.target_id,
+          _amount: amount,
+          _description: description,
+        });
+        if (posted.error) throw new Error(posted.error.message);
+        if (posted.data && form.date) {
+          await supabase.rpc("set_transfer_date", { _id: posted.data, _date: form.date });
+        }
+      }
+      toast.success("Virman güncellendi");
+      setOpen(false);
+      await qc.invalidateQueries();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Virman kaydedilemedi.");
+      await qc.invalidateQueries();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove() {
+    if (!window.confirm("Bu virman silinsin mi? Hesaplar otomatik geri alınır.")) return;
+    setBusy(true);
+    try {
+      const cancelled = await supabase.rpc("revise_transfer", {
+        _id: transfer.id,
+        _amount: Number(transfer.amount),
+        _description: transfer.description,
+        _cancel: true,
+      });
+      if (cancelled.error) throw new Error(cancelled.error.message);
+      toast.success("Virman silindi");
+      setOpen(false);
+      await qc.invalidateQueries();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Virman silinemedi.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <span className="inline-flex shrink-0 align-middle print:hidden">
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label="Virmanı düzenle"
+        title="Virmanı düzenle"
+        disabled={busy}
+        onClick={() => {
+          setForm(valuesFor(transfer));
+          setOpen(true);
+        }}
+      >
+        <Pencil />
+      </Button>
+      <FinanceEntryDialog
+        open={open}
+        onOpenChange={setOpen}
+        title="Virmanı Düzenle"
+        description="Kasa, banka ve cari bakiyeler otomatik düzeltilir."
+        value={form}
+        onChange={setForm}
+        accounts={parties.data?.account ?? []}
+        customers={parties.data?.customer ?? []}
+        suppliers={parties.data?.supplier ?? []}
+        categories={[TRANSFER_CATEGORY]}
+        modes={["virman"]}
+        transferParties
+        lock={{ mode: true }}
+        busy={busy}
+        submitLabel="Güncelle"
+        onSubmit={save}
+        onDelete={() => void remove()}
+      />
+    </span>
+  );
+}

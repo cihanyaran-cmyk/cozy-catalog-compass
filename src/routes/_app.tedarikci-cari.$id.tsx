@@ -21,6 +21,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/auth";
 import { PurchaseApproval } from "@/components/app/PurchaseApproval";
+import { cleanEntryDescription } from "@/lib/finance-entry";
 import { ArchiveButton } from "@/components/app/ArchiveButton";
 import { SupplierOrderFilter } from "@/components/app/SupplierOrderFilter";
 import { OrderTotal } from "@/components/app/OrderTotal";
@@ -129,7 +130,7 @@ function SupplierLedger() {
   const rawLedger: any[] = [];
   for (var di = 0; di < deliveredList.length; di++) { var dp = deliveredList[di]!; rawLedger.push({ key: "po-" + dp.id, date: poDateOverrides.get(dp.id) || dp.received_at || dp.created_at, kind: "po", raw: dp, desc: "Alış Faturası #" + dp.doc_no + (dp.notes ? " · " + String(dp.notes).replace(/Müşteri belgesi/gi, "Müşteri siparişi") : ""), debit: 0, credit: Number(dp.total || 0) }); }
   for (var pi = 0; pi < (payments.data ?? []).length; pi++) { var py = (payments.data ?? [])[pi]!; if (py.cancelled_at) continue; rawLedger.push({ key: "py-" + py.id, date: py.created_at, kind: "py", raw: py, desc: py.note || "Tedarikçi ödemesi", debit: Number(py.amount || 0), credit: 0 }); }
-  for (var vi = 0; vi < virman.length; vi++) { var vt = virman[vi]!; if (vt.cancelled_at) continue; var isIn = vt.target_kind === "supplier" && vt.target_id === id; rawLedger.push({ key: "tr-" + vt.id, date: vt.created_at, kind: "tr", raw: vt, desc: "Virman - " + (vt.description || ""), debit: isIn ? Number(vt.amount || 0) : 0, credit: isIn ? 0 : Number(vt.amount || 0) }); }
+  for (var vi = 0; vi < virman.length; vi++) { var vt = virman[vi]!; if (vt.cancelled_at) continue; var isIn = vt.target_kind === "supplier" && vt.target_id === id; rawLedger.push({ key: "tr-" + vt.id, date: vt.created_at, kind: "tr", raw: vt, desc: cleanEntryDescription(vt.description) || "Virman", debit: isIn ? Number(vt.amount || 0) : 0, credit: isIn ? 0 : Number(vt.amount || 0) }); }
   for (var ai = 0; ai < (adjustments.data ?? []).length; ai++) { var ad = (adjustments.data ?? [])[ai]!; if ((ad.description || "").indexOf("Virman") !== -1 || (ad.description || "").indexOf("[PO_DATE") !== -1) continue; var inc = ad.direction === "increase"; rawLedger.push({ key: "ad-" + ad.id, date: ad.created_at, kind: "ad", raw: ad, desc: ad.description ? ad.description : (inc ? "Borç Dekontu" : "Alacak Dekontu"), debit: inc ? 0 : Number(ad.amount || 0), credit: inc ? Number(ad.amount || 0) : 0 }); }
   rawLedger.sort(function(a, b){ return new Date(a.date || 0).getTime() - new Date(b.date || 0).getTime(); });
   var runBal = 0; const ledgerRows = rawLedger.map(function(r){ runBal += r.credit - r.debit; return { ...r, balance: runBal }; });

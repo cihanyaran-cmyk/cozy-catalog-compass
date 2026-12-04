@@ -1,0 +1,183 @@
+import { describe, expect, it } from "vitest";
+import {
+  CUSTOMER_REFUND_CATEGORY,
+  FALLBACK_CATEGORY,
+  SUPPLIER_PAYMENT_CATEGORY,
+  TRANSFER_CATEGORY,
+} from "./finance-entry";
+import {
+  expenseDate,
+  expenseRowsOf,
+  expenseTitle,
+  expenseTotals,
+  groupExpenses,
+  isExpenseRow,
+  isOperatingExpenseTitle,
+  withinRange,
+  type ExpenseMovement,
+} from "./expense-report";
+
+const movement = (over: Partial<ExpenseMovement> = {}): ExpenseMovement => ({
+  id: "m-1",
+  direction: "out",
+  category: "Kira",
+  amount: 100,
+  description: "Ocak kirası",
+  created_at: "2026-01-15T09:00:00.000Z",
+  cancelled_at: null,
+  ref_type: null,
+  ref_id: null,
+  cash_accounts: { name: "Merkez Kasa" },
+  ...over,
+});
+
+describe("gider özeti süzgeci", () => {
+  it("yalnızca iptal edilmemiş çıkışları gider sayar", () => {
+    expect(isExpenseRow(movement())).toBe(true);
+    expect(isExpenseRow(movement({ direction: "in" }))).toBe(false);
+    expect(isExpenseRow(movement({ cancelled_at: "2026-01-16T09:00:00.000Z" }))).toBe(false);
+  });
+
+  it("hesaplar arası virmanı ve cari transferlerini gider saymaz", () => {
+    expect(isExpenseRow(movement({ ref_type: "virman_internal" }))).toBe(false);
+    expect(isExpenseRow(movement({ ref_type: "virman" }))).toBe(false);
+    expect(isExpenseRow(movement({ ref_type: "supplier_payment" }))).toBe(false);
+  });
+
+  it("cari başlıklı kayıtları gider saymaz", () => {
+    expect(isExpenseRow(movement({ category: CUSTOMER_REFUND_CATEGORY }))).toBe(false);
+    expect(isExpenseRow(movement({ category: SUPPLIER_PAYMENT_CATEGORY }))).toBe(false);
+    expect(isExpenseRow(movement({ category: TRANSFER_CATEGORY }))).toBe(false);
+    expect(isExpenseRow(movement({ category: "Kira" }))).toBe(true);
+  });
+
+  it("işletme gideri başlıklarını ayırt eder", () => {
+    expect(isOperatingExpenseTitle("Kira")).toBe(true);
+    expect(isOperatingExpenseTitle(FALLBACK_CATEGORY)).toBe(true);
+    expect(isOperatingExpenseTitle(CUSTOMER_REFUND_CATEGORY)).toBe(false);
+    expect(isOperatingExpenseTitle(SUPPLIER_PAYMENT_CATEGORY)).toBe(false);
+    expect(isOperatingExpenseTitle(TRANSFER_CATEGORY)).toBe(false);
+    expect(isOperatingExpenseTitle(null)).toBe(true);
+  });
+});
+
+describe("gider başlığı", () => {
+  it("mevcut başlığı olduğu gibi kullanır", () => {
+    expect(expenseTitle(movement())).toBe("Kira");
+  });
+
+  it("virman başlıklı cari transferlerini cari türüne göre adlandırır", () => {
+    const refund = movement({ category: TRANSFER_CATEGORY, ref_type: "virman" });
+    expect(expenseTitle(refund, "customer")).toBe(CUSTOMER_REFUND_CATEGORY);
+    expect(expenseTitle(refund, "supplier")).toBe(SUPPLIER_PAYMENT_CATEGORY);
+    expect(expenseTitle(refund)).toBe(TRANSFER_CATEGORY);
+  });
+
+  it("başlık boşsa Diğer yazar", () => {
+    expect(expenseTitle(movement({ category: "  " }))).toBe(FALLBACK_CATEGORY);
+    expect(expenseTitle(movement({ category: null }))).toBe(FALLBACK_CATEGORY);
+  });
+});
+
+describe("gider satırları", () => {
+  it("iptalleri ve iç virmanları eler, tarihe göre yeniden eskiye sıralar", () => {
+    const rows = expenseRowsOf([
+      movement({ id: "a", created_at: "2026-01-10T09:00:00.000Z" }),
+      movement({ id: "b", created_at: "2026-01-20T09:00:00.000Z" }),
+      movement({ id: "c", cancelled_at: "2026-01-21T09:00:00.000Z" }),
+      movement({ id: "d", ref_type: "virman_internal" }),
+      movement({ id: "e", direction: "in" }),
+    ]);
+    expect(rows.map((row) => row.id)).toEqual(["b", "a"]);
+  });
+
+  it("tarih aralığını İstanbul gününe göre uygular", () => {
+    const rows = expenseRowsOf(
+      [
+        movement({ id: "old", created_at: "2025-12-31T20:00:00.000Z" }),
+        movement({ id: "in-range", created_at: "2026-01-15T09:00:00.000Z" }),
+        movement({ id: "late", created_at: "2026-02-01T09:00:00.000Z" }),
+      ],
+      () => null,
+      { from: "2026-01-01", to: "2026-01-31" },
+    );
+    expect(rows.map((row) => row.id)).toEqual(["in-range"]);
+  });
+
+  it("hesap adını ve temizlenmiş açıklamayı taşır", () => {
+    const rows = expenseRowsOf([
+      movement({
+        description: "Virman 11111111-2222-3333-4444-555555555555 — Müşteri iadesi",
+        amount: "1250.556",
+      }),
+    ]);
+    const row = rows[0];
+    expect(rows).toHaveLength(1);
+    expect(row?.account).toBe("Merkez Kasa");
+    expect(row?.description).toBe("Müşteri iadesi");
+    expect(row?.amount).toBe(1250.56);
+    expect(row?.date).toBe("2026-01-15");
+  });
+
+  it("cari hareketlerini ve virmanları satırlardan eler", () => {
+    const rows = expenseRowsOf(
+      [
+        movement({ id: "kira", category: "Kira", amount: 1000 }),
+        movement({ id: "tedarikci", category: TRANSFER_CATEGORY, ref_type: "virman" }),
+        movement({ id: "iade", category: TRANSFER_CATEGORY, ref_type: "virman" }),
+        movement({ id: "eski-virman", category: TRANSFER_CATEGORY }),
+        movement({ id: "ic-virman", ref_type: "virman_internal" }),
+        movement({ id: "tedarikci-baslik", category: SUPPLIER_PAYMENT_CATEGORY }),
+        movement({ id: "iade-baslik", category: CUSTOMER_REFUND_CATEGORY }),
+      ],
+      (row) =>
+        row.id === "tedarikci"
+          ? "supplier"
+          : row.id === "iade"
+            ? "customer"
+            : row.id === "eski-virman"
+              ? "customer"
+              : null,
+    );
+    expect(rows.map((row) => row.id)).toEqual(["kira"]);
+    expect(expenseTotals(rows)).toEqual({ count: 1, total: 1000 });
+  });
+});
+
+describe("gider grupları", () => {
+  const rows = expenseRowsOf([
+    movement({ id: "1", category: "Kira", amount: 1000 }),
+    movement({ id: "2", category: "Kira", amount: 250.5 }),
+    movement({ id: "3", category: "Yakıt", amount: 500 }),
+    movement({ id: "4", category: null, amount: 50 }),
+  ]);
+
+  it("başlığa göre toplar ve Diğer başlığını en sonda tutar", () => {
+    const groups = groupExpenses(rows);
+    expect(groups).toEqual([
+      { title: "Kira", count: 2, total: 1250.5 },
+      { title: "Yakıt", count: 1, total: 500 },
+      { title: FALLBACK_CATEGORY, count: 1, total: 50 },
+    ]);
+  });
+
+  it("genel toplamı ve işlem adedini verir", () => {
+    expect(expenseTotals(rows)).toEqual({ count: 4, total: 1800.5 });
+    expect(expenseTotals([])).toEqual({ count: 0, total: 0 });
+    expect(groupExpenses([])).toEqual([]);
+  });
+});
+
+describe("tarih yardımcıları", () => {
+  it("boş sınırı sınırsız sayar", () => {
+    expect(withinRange("2026-01-15")).toBe(true);
+    expect(withinRange("", "2026-01-01")).toBe(false);
+    expect(withinRange("2026-01-15", "2026-01-16")).toBe(false);
+    expect(withinRange("2026-01-15", "2026-01-01", "2026-01-15")).toBe(true);
+  });
+
+  it("geçersiz tarihte boş metin döner", () => {
+    expect(expenseDate(null)).toBe("");
+    expect(expenseDate("bozuk")).toBe("");
+  });
+});

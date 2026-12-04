@@ -54,3 +54,14 @@ use the editor.
 - Order summaries and supplier status filters use shared browser-safe helpers and paginated reads; totals follow the visible filter and exclude cancelled amounts — prevents truncated or inconsistent totals across list and ledger views.
 - Personal navigation order is stored on the authenticated user's profile, hydrated before sorting, and saved through a serialized queue with a user-scoped browser cache; hidden navigation entries are retained — preserves the latest order across navigation, reloads, devices, and role-filtered menus without changing permissions.
 - Posted document type changes use the role-checked `confirm_sale` function without clearing confirmation or reposting stock, ledger, payments or procurement — allows reversible classification without duplicating business transactions.
+
+## Performans ve Ölçeklenebilirlik Kuralları
+
+Bu kurallar on binlerce sipariş, cari ve kasa hareketiyle çalışacak şekilde kalıcıdır; yeni ekranlar ve düzenlemeler bu kurallara uymak zorundadır.
+
+- **Sayfalama (Pagination) ve Limit:** Hiçbir liste veya tablo sorgusunda veritabanından tüm kayıtları tek seferde çekme; limitsiz `.select("*")` kullanma. Her listede sunucu taraflı sayfalama (`.range(from, to)` + `count: "exact"`, sayfa başına 50–100 kayıt) ya da zorunlu tarih aralığı filtresi uygula — aksi halde veri büyüdükçe ilk açılış ve bellek kullanımı kabul edilemez şekilde artar.
+- **Sunucu Taraflı Arama ve Filtreleme:** Müşteri, tedarikçi, ürün ve hareket aramalarını tarayıcı hafızasında dizi filtrelemekle değil, doğrudan veritabanı sorgusu üzerinden yap (`.ilike(...)`, `eq/in`, gerekli toplamlar için RPC). Arama/filtre parametresi sorgu anahtarına girer, sonuç yine sayfalanır — istemciye tüm tabloyu indirip filtrelemek büyük veride hem yavaş hem eksik sonuç üretir.
+- **Kod Bölme (Lazy Loading):** Sayfaları ve ağır açılır pencereleri (modallar, rapor/dışa aktarma panelleri) yalnızca tıklandığında yüklenecek şekilde kurgula (`lazy()` / dinamik `import()` + `Suspense`). İlk açılışta yalnızca o ekranın gerekli bileşenleri yüklenir — ilk açılış hızı her zaman saniyenin altında kalır.
+- **Gereksiz Veri Çekmeme:** Tablolarda sadece ekranda gösterilen sütunları sorgula (`select("id,name,balance")`, `select("*")` değil); ağır raporları ve toplam hesaplarını her sayfa açılışında değil, kullanıcı "Raporu Getir" dediğinde veya ilgili sekmeye tıkladığında çalıştır. Toplam için birden çok sayfa okumak gerekiyorsa paylaşılan `readAllRows` yardımcısını kullan ve bu okumayı yalnızca talep üzerine tetikle — gereksiz okuma kotayı ve açılış süresini tüketir.
+
+Kapsam notu: Bu kurallar okuma (SELECT) tarafını bağlar. Stok, bakiye ve belge işlemleri mevcut role-checked veritabanı fonksiyonlarından geçmeye devam eder; sayfalama hiçbir toplamı, bakiyeyi veya işlem sonucunu değiştirmez.
