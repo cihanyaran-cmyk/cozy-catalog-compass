@@ -60,8 +60,16 @@ export function signedAmount(line: Pick<LedgerLine, "direction" | "amount">) {
   return money((line.direction === "in" ? 1 : -1) * Number(line.amount ?? 0));
 }
 
+/** Defter sıralaması: `asc` eskiden yeniye (varsayılan), `desc` yeniden eskiye. */
+export type LedgerSortOrder = "asc" | "desc";
+
+export const LEDGER_SORT_LABELS: Record<LedgerSortOrder, string> = {
+  asc: "Eskiden yeniye",
+  desc: "Yeniden eskiye",
+};
+
 /** Eski → yeni sıralama; aynı zamanda kayıt kimliğiyle sabitlenir. */
-function ascending(a: LedgerLine, b: LedgerLine) {
+export function ledgerAscending(a: LedgerLine, b: LedgerLine) {
   return (
     new Date(a.created_at ?? 0).getTime() - new Date(b.created_at ?? 0).getTime() ||
     a.id.localeCompare(b.id)
@@ -70,7 +78,20 @@ function ascending(a: LedgerLine, b: LedgerLine) {
 
 /** Yeni → eski sıralama (tablo görünümü). */
 export function ledgerDescending(a: LedgerLine, b: LedgerLine) {
-  return ascending(b, a);
+  return ledgerAscending(b, a);
+}
+
+/** Tablo satırlarını seçilen yönde sıralar (varsayılan: eskiden yeniye). */
+export function sortLedgerLines<T extends LedgerLine>(
+  lines: readonly T[],
+  order: LedgerSortOrder = "asc",
+): T[] {
+  return [...lines].sort(order === "desc" ? ledgerDescending : ledgerAscending);
+}
+
+/** Excel (CSV) ve yazdırma çıktıları her zaman kronolojik: eskiden yeniye. */
+export function chronologicalLines<T extends LedgerLine>(lines: readonly T[]): T[] {
+  return sortLedgerLines(lines, "asc");
 }
 
 /**
@@ -102,11 +123,14 @@ export function periodTotals(lines: readonly LedgerLine[]) {
 /**
  * Her satırdan sonraki anlık yürüyen bakiye (`Map<satır id, bakiye>`).
  * Devreden bakiyenin üzerine eski → yeni sırada eklenir; iptal edilenler sayılmaz.
+ * Tablo yeniden eskiye gösterilse de bakiye serisi kronolojik kalır.
  */
 export function runningBalances(lines: readonly LedgerLine[], opening = 0) {
   const result = new Map<string, number>();
   let running = money(opening);
-  for (const line of [...lines].filter((line) => !line.cancelled_at).sort(ascending)) {
+  for (const line of [
+    ...lines,
+  ].filter((line) => !line.cancelled_at).sort(ledgerAscending)) {
     running = money(running + signedAmount(line));
     result.set(line.id, running);
   }
@@ -116,4 +140,15 @@ export function runningBalances(lines: readonly LedgerLine[], opening = 0) {
 /** Dönem sonu bakiye: devreden + dönemin net farkı. */
 export function closingBalance(opening: number, totals: { net: number }) {
   return money(opening + totals.net);
+}
+
+/**
+ * Devreden bakiye satırı hangi sayfada görünür?
+ * Kronolojik konumu korunur: eskiden yeniye görünümde ilk sayfada (en üstte),
+ * yeniden eskiye görünümde son sayfada (en altta). Tek sayfa varsa her zaman.
+ */
+export function showsCarryRow(order: LedgerSortOrder, page: number, pageCount: number) {
+  const count = Math.max(1, Math.floor(pageCount));
+  if (count <= 1) return true;
+  return order === "asc" ? page <= 0 : page >= count - 1;
 }

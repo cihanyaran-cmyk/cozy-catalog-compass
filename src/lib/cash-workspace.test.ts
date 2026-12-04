@@ -1,14 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
   carryBalance,
+  chronologicalLines,
   closingBalance,
   expenseCategoryNames,
+  ledgerAscending,
   ledgerDescending,
   movementDay,
   movementMatches,
   periodTotals,
   runningBalances,
+  showsCarryRow,
   signedAmount,
+  sortLedgerLines,
   validCashAmount,
   type LedgerLine,
 } from "./cash-workspace";
@@ -116,12 +120,58 @@ describe("kasa defteri (giren / çıkan / yürüyen bakiye)", () => {
     expect(runs.get("x")).toBe(-50);
   });
 
-  it("tablo sırası yeniden eskiye, eşit zamanda kimliğe göre sabittir", () => {
+  it("tablo varsayılan olarak eskiden yeniye (kronolojik) sıralanır", () => {
+    const lines: LedgerLine[] = [
+      { id: "c", created_at: "2026-03-02T10:00:00+03:00", direction: "in", amount: 1 },
+      { id: "b", created_at: "2026-03-01T10:00:00+03:00", direction: "in", amount: 1 },
+      { id: "a", created_at: "2026-03-01T10:00:00+03:00", direction: "in", amount: 1 },
+    ];
+    expect(sortLedgerLines(lines).map((line) => line.id)).toEqual(["a", "b", "c"]);
+    expect(sortLedgerLines(lines, "asc").map((line) => line.id)).toEqual(["a", "b", "c"]);
+  });
+
+  it("yeniden eskiye sıralama eşit zamanda kimliğe göre sabittir", () => {
     const lines: LedgerLine[] = [
       { id: "b", created_at: "2026-03-01T10:00:00+03:00", direction: "in", amount: 1 },
       { id: "a", created_at: "2026-03-01T10:00:00+03:00", direction: "in", amount: 1 },
       { id: "c", created_at: "2026-03-02T10:00:00+03:00", direction: "in", amount: 1 },
     ];
     expect([...lines].sort(ledgerDescending).map((line) => line.id)).toEqual(["c", "b", "a"]);
+    expect([...lines].sort(ledgerAscending).map((line) => line.id)).toEqual(["a", "b", "c"]);
+    expect(sortLedgerLines(lines, "desc").map((line) => line.id)).toEqual(["c", "b", "a"]);
+  });
+
+  it("CSV ve yazdırma çıktısı her zaman eskiden yeniye sıralanır", () => {
+    const shuffle: LedgerLine[] = [ledger[2]!, ledger[0]!, ledger[3]!, ledger[1]!];
+    expect(chronologicalLines(shuffle).map((line) => line.id)).toEqual(["a", "b", "c", "d"]);
+    expect(sortLedgerLines(shuffle, "desc").map((line) => line.id)).toEqual(["d", "c", "b", "a"]);
+  });
+
+  it("yeniden eskiye görünümde yürüyen bakiye kronolojik kalır", () => {
+    const opening = carryBalance(ledger, "2026-03-01");
+    const period = ledger.filter((line) => movementDay(line.created_at) >= "2026-03-01");
+    const chronological = chronologicalLines(period);
+    const display = sortLedgerLines(period, "desc");
+    const runs = runningBalances(display, opening);
+    const totals = periodTotals(period);
+
+    expect(display.map((line) => line.id)).toEqual(["d", "c", "b"]);
+    expect(runs.get("b")).toBe(1500);
+    expect(runs.get("c")).toBe(-300);
+    // En son tarihli satırın bakiyesi dönem sonu bakiye ile aynıdır.
+    const lastWithRun = [...chronological].reverse().find((line) => runs.has(line.id));
+    expect(lastWithRun?.id).toBe("c");
+    expect(runs.get(lastWithRun!.id)).toBe(closingBalance(opening, totals));
+  });
+
+  it("devreden bakiye satırı kronolojik konumda, doğru sayfada görünür", () => {
+    expect(showsCarryRow("asc", 0, 3)).toBe(true);
+    expect(showsCarryRow("asc", 1, 3)).toBe(false);
+    expect(showsCarryRow("desc", 2, 3)).toBe(true);
+    expect(showsCarryRow("desc", 0, 3)).toBe(false);
+    // Tek sayfada (ve boş listede) satır her zaman gösterilir.
+    expect(showsCarryRow("asc", 0, 1)).toBe(true);
+    expect(showsCarryRow("desc", 0, 1)).toBe(true);
+    expect(showsCarryRow("asc", 0, 0)).toBe(true);
   });
 });

@@ -10,6 +10,8 @@ import {
   FileText,
   ArrowDownLeft,
   ArrowUpRight,
+  ArrowDownWideNarrow,
+  ArrowUpNarrowWide,
   Plus,
   Pencil,
   Trash2,
@@ -26,15 +28,19 @@ import type { Tables } from "@/integrations/supabase/types";
 import { useAuth } from "@/lib/auth";
 import {
   CASH_ACCOUNT_LABELS,
+  LEDGER_SORT_LABELS,
   carryBalance,
+  chronologicalLines,
   closingBalance,
   expenseCategoryNames,
-  ledgerDescending,
   movementDay,
   movementMatches,
   periodTotals,
   runningBalances,
+  showsCarryRow,
+  sortLedgerLines,
   validCashAmount,
+  type LedgerSortOrder,
 } from "@/lib/cash-workspace";
 import {
   COLLECTION_CATEGORY,
@@ -115,7 +121,7 @@ const sections = [
   { key: "instruments", label: "Çek / Senet", icon: FileText },
   { key: "in", label: "Girenler", icon: ArrowDownLeft },
   { key: "out", label: "Çıkanlar", icon: ArrowUpRight },
-  { key: "expenses", label: "Gider Özeti", icon: Receipt },
+  { key: "expenses", label: "İşletme Giderleri", icon: Receipt },
   { key: "manage", label: "Hesap & Başlık Yönetimi", icon: Settings2 },
 ];
 
@@ -131,6 +137,8 @@ export function CashWorkspace() {
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [onlyPartyMoves, setOnlyPartyMoves] = useState(false);
+  /** Defter sırası: varsayılan eskiden yeniye (kronolojik muhasebe defteri). */
+  const [sortOrder, setSortOrder] = useState<LedgerSortOrder>("asc");
   const [form, setForm] = useState(emptyForm);
   const [accountForm, setAccountForm] = useState({ name: "", kind: "cash" });
   const [categoryName, setCategoryName] = useState("");
@@ -351,14 +359,17 @@ export function CashWorkspace() {
 
   /** Başlangıç tarihinden önceki net toplam: tablonun ilk satırı (Devreden Bakiye). */
   const carry = carryBalance(scopedRows, dateFrom);
-  const rows = scopedRows
-    .filter((m) => {
+  const rows = sortLedgerLines(
+    scopedRows.filter((m) => {
       const day = movementDay(m.created_at);
       if (dateFrom && day < dateFrom) return false;
       if (dateTo && day > dateTo) return false;
       return true;
-    })
-    .sort(ledgerDescending);
+    }),
+    sortOrder,
+  );
+  /** Excel (CSV) ve yazdırma çıktısı: tablo sırası ne olursa olsun eskiden yeniye. */
+  const exportRows = chronologicalLines(rows);
 
   const totals = periodTotals(rows);
   const secIn = totals.totalIn;
@@ -384,6 +395,26 @@ export function CashWorkspace() {
       .join(" · ");
   };
   const visible = rows.slice(page * 50, (page + 1) * 50);
+  /** Sayfa sayısı: sayfalama düğmeleri ve devreden satırın yeri bununla belirlenir. */
+  const pageCount = Math.max(1, Math.ceil(rows.length / 50));
+  /**
+   * Devreden bakiye satırı: eskiden yeniye görünümde tablonun en üstünde,
+   * yeniden eskiye görünümde en altta yer alır (kronolojik konumu korunur);
+   * çok sayfalı listede yalnızca kronolojik olarak doğru sayfada gösterilir.
+   */
+  const showCarryHere = showCarry && showsCarryRow(sortOrder, page, pageCount);
+  const carryRow = (
+    <TableRow key="carry" className="bg-muted/40 hover:bg-muted/40">
+      <TableCell colSpan={5} className="text-sm text-muted-foreground">
+        Devreden Bakiye
+        {dateFrom ? ` (${formatDate(dateFrom)} öncesi)` : " (önceki hareketler)"}
+      </TableCell>
+      <TableCell className="text-right text-muted-foreground">—</TableCell>
+      <TableCell className="text-right text-muted-foreground">—</TableCell>
+      <TableCell className={balanceTone(carry)}>{formatTL(carry)}</TableCell>
+      {canWrite && <TableCell />}
+    </TableRow>
+  );
   const catNames = expenseCategoryNames([
     COLLECTION_CATEGORY,
     SUPPLIER_PAYMENT_CATEGORY,
@@ -452,7 +483,7 @@ export function CashWorkspace() {
             carry,
           ])
         : "") +
-      rows
+      exportRows
         .map((m) =>
           row([
             formatDateTime(m.created_at),
@@ -528,7 +559,7 @@ export function CashWorkspace() {
         carry,
       ]);
     }
-    for (const m of rows) {
+    for (const m of exportRows) {
       list.push([
         formatDateTime(m.created_at),
         accountMap.get(m.account_id)?.name || "",
@@ -1342,7 +1373,32 @@ export function CashWorkspace() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Tarih</TableHead>
+                <TableHead>
+                  <div className="flex items-center gap-1">
+                    <span>Tarih</span>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-6 w-6"
+                      aria-label={
+                        "Tarih sırası: " +
+                        LEDGER_SORT_LABELS[sortOrder] +
+                        " (değiştirmek için tıklayın)"
+                      }
+                      title={"Tarih: " + LEDGER_SORT_LABELS[sortOrder] + " · sırayı değiştir"}
+                      onClick={() => {
+                        setSortOrder((order) => (order === "asc" ? "desc" : "asc"));
+                        setPage(0);
+                      }}
+                    >
+                      {sortOrder === "asc" ? (
+                        <ArrowUpNarrowWide className="h-4 w-4" />
+                      ) : (
+                        <ArrowDownWideNarrow className="h-4 w-4" />
+                      )}
+                    </Button>
+                  </div>
+                </TableHead>
                 <TableHead>Hesap</TableHead>
                 <TableHead>Tür / Başlık</TableHead>
                 <TableHead>Cari (Müşteri / Tedarikçi)</TableHead>
@@ -1354,18 +1410,7 @@ export function CashWorkspace() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {showCarry && (
-                <TableRow className="bg-muted/40 hover:bg-muted/40">
-                  <TableCell colSpan={5} className="text-sm text-muted-foreground">
-                    Devreden Bakiye
-                    {dateFrom ? ` (${formatDate(dateFrom)} öncesi)` : " (önceki hareketler)"}
-                  </TableCell>
-                  <TableCell className="text-right text-muted-foreground">—</TableCell>
-                  <TableCell className="text-right text-muted-foreground">—</TableCell>
-                  <TableCell className={balanceTone(carry)}>{formatTL(carry)}</TableCell>
-                  {canWrite && <TableCell />}
-                </TableRow>
-              )}
+              {showCarryHere && sortOrder === "asc" && carryRow}
               {visible.map((m) => (
                 <TableRow key={m.id}>
                   <TableCell className="whitespace-nowrap">
@@ -1467,6 +1512,7 @@ export function CashWorkspace() {
                   )}
                 </TableRow>
               ))}
+              {showCarryHere && sortOrder === "desc" && carryRow}
               {!visible.length && (
                 <TableRow>
                   <TableCell
@@ -1499,9 +1545,12 @@ export function CashWorkspace() {
             </TableFooter>
           </Table>
           <p className="text-xs text-muted-foreground">
-            Giren / Çıkan kolonları hareketin yönünü, Bakiye kolonu seçili başlıktaki hareketlerin
-            yürüyen toplamını gösterir. Devreden bakiye, seçili başlangıç tarihinden önceki net
-            toplamdır; dönem toplamı satırı yalnızca listelenen hareketleri kapsar.
+            Satırlar varsayılan olarak eskiden yeniye (kronolojik) sıralanır; Tarih başlığındaki
+            düğmeyle yeniden eskiye çevrilebilir. Giren / Çıkan kolonları hareketin yönünü, Bakiye
+            kolonu ise her hareketin ardından oluşan yürüyen toplamı gösterir; bu nedenle en son
+            tarihli satırın bakiyesi alttaki Dönem Sonu Bakiye ile aynıdır. Devreden bakiye, seçili
+            başlangıç tarihinden önceki net toplamdır; dönem toplamı satırı yalnızca listelenen
+            hareketleri kapsar. CSV ve yazdırma çıktıları her zaman eskiden yeniye sıralanır.
           </p>
           {rows.length > 50 && (
             <div className="flex items-center justify-end gap-3">
@@ -1509,7 +1558,7 @@ export function CashWorkspace() {
                 Önceki
               </Button>
               <span className="text-sm">
-                {page + 1} / {Math.ceil(rows.length / 50)}
+                {page + 1} / {pageCount}
               </span>
               <Button
                 variant="outline"

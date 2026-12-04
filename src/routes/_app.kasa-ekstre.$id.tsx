@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Download, Printer } from "lucide-react";
+import { Download, Printer, ArrowDownWideNarrow, ArrowUpNarrowWide } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { MoneyTotals } from "@/components/app/MoneyTotals";
@@ -17,8 +17,13 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { buildAccountStatement } from "@/lib/account-statement";
-import { CASH_ACCOUNT_LABELS } from "@/lib/cash-workspace";
+import {
+  STATEMENT_SORT_LABELS,
+  buildAccountStatement,
+  sortStatementRows,
+  type StatementSortOrder,
+} from "@/lib/account-statement";
+import { CASH_ACCOUNT_LABELS, showsCarryRow } from "@/lib/cash-workspace";
 import { downloadFormattedExcel } from "@/lib/excel-statement";
 import { formatTL, formatDate, formatDateTime } from "@/lib/format";
 
@@ -42,10 +47,17 @@ export const Route = createFileRoute("/_app/kasa-ekstre/$id")({
 const accountKindLabel = (kind: string | undefined) =>
   kind ? (CASH_ACCOUNT_LABELS[kind] ?? kind) : "";
 
+/** Ekstre tablosunda sayfa başına satır sayısı (devreden satırı hariç). */
+const PAGE_SIZE = 50;
+
 function AccountStatementPage() {
   const { id } = Route.useParams();
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+  /** Tablo sırası: varsayılan kronolojik muhasebe defteri (eskiden yeniye). */
+  const [sortOrder, setSortOrder] = useState<StatementSortOrder>("asc");
+  /** Uzun defterler 50 satırlık sayfalara bölünür; devreden satırın yeri de buna bağlıdır. */
+  const [page, setPage] = useState(0);
 
   const account = useQuery({
     queryKey: ["cash_account", id],
@@ -136,6 +148,20 @@ function AccountStatementPage() {
   const balanceTone = (value: number) =>
     "whitespace-nowrap text-right tabular-nums " +
     (value < 0 ? "font-semibold text-destructive" : "font-medium");
+  /** Tablo sırası: varsayılan eskiden yeniye; `run` değerleri kronolojik kalır. */
+  const displayRows = sortStatementRows(statement.rows, sortOrder);
+  /** Excel / yazdırma çıktısı her zaman kronolojik (eskiden yeniye) sırada. */
+  const chronologicalRows = sortStatementRows(statement.rows, "asc");
+  /** Tabloda gösterilen sayfa ve toplam sayfa sayısı. */
+  const pageCount = Math.max(1, Math.ceil(displayRows.length / PAGE_SIZE));
+  /** Filtre sonrası liste kısalırsa son geçerli sayfada kalınır. */
+  const safePage = Math.min(page, pageCount - 1);
+  const pageRows = displayRows.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
+  /**
+   * Devreden bakiye satırı: eskiden yeniye görünümde ilk sayfanın en üstünde,
+   * yeniden eskiye görünümde son sayfanın en altında yer alır (kronolojik konumu korunur).
+   */
+  const showCarryHere = showCarry && showsCarryRow(sortOrder, safePage, pageCount);
 
   function exportExcel() {
     const acc = account.data;
@@ -150,7 +176,7 @@ function AccountStatementPage() {
       ["Tarih", "Açıklama", "Giren (₺)", "Çıkan (₺)", "Yürüyen Bakiye (₺)"],
       [
         ["", "Devreden bakiye", "", "", formatTL(statement.opening)],
-        ...statement.rows.map((row) => [
+        ...chronologicalRows.map((row) => [
           formatDateTime(row.date),
           [
             row.title,
@@ -176,10 +202,106 @@ function AccountStatementPage() {
     );
   }
 
+  /**
+   * Yazdırma çıktısı: tablo sırası ne olursa olsun kronolojik (eskiden yeniye).
+   * Devreden bakiye en üstte, dönem toplamı en altta yer alır.
+   */
+  function printStatement() {
+    const w = window.open("", "_blank");
+    if (!w) return;
+    const cell = (value: string | number, index: number) =>
+      '<td style="text-align:' +
+      (index >= 3 ? "right" : "left") +
+      (typeof value === "number" && value < 0 ? ";color:#b91c1c;font-weight:700" : "") +
+      '">' +
+      (typeof value === "number" ? formatTL(value) : value) +
+      "</td>";
+    const row = (values: (string | number)[]) =>
+      "<tr>" + values.map((value, index) => cell(value, index)).join("") + "</tr>";
+    const heads = ["Tarih", "İşlem", "Açıklama", "Giren (₺)", "Çıkan (₺)", "Yürüyen Bakiye (₺)"]
+      .map(
+        (label, index) =>
+          '<th style="text-align:' + (index >= 3 ? "right" : "left") + '">' + label + "</th>",
+      )
+      .join("");
+    const body =
+      (showCarry
+        ? row([
+            from ? formatDate(from) + " öncesi" : "",
+            "Devreden Bakiye",
+            "",
+            "",
+            "",
+            statement.opening,
+          ])
+        : "") +
+      chronologicalRows
+        .map((r) =>
+          row([
+            formatDateTime(r.date),
+            [
+              r.title,
+              r.counterpart && !r.title.includes(r.counterpart)
+                ? "Karşı hesap: " + r.counterpart
+                : "",
+            ]
+              .filter(Boolean)
+              .join(" · "),
+            r.description || "—",
+            r.inAmount || "—",
+            r.outAmount || "—",
+            r.run,
+          ]),
+        )
+        .join("");
+    const foot = row(["", "Dönem Toplamı", "", statement.totalIn, statement.totalOut, statement.closing]);
+    const acc = account.data;
+    w.document.write(
+      "<html><head><title>Hesap Ekstresi</title><style>body{font-family:sans-serif;padding:20px}table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #ddd;padding:6px}tfoot td{background:#f5f5f5;font-weight:700}</style></head><body><h2>" +
+        (acc?.name ?? "Hesap") +
+        "</h2><p>" +
+        [accountKindLabel(acc?.kind), "Dönem: " + period].filter(Boolean).join(" · ") +
+        "</p><p>Devreden Bakiye: <b>" +
+        formatTL(statement.opening) +
+        "</b> | Dönem Girişi: <b>" +
+        formatTL(statement.totalIn) +
+        "</b> | Dönem Çıkışı: <b>" +
+        formatTL(statement.totalOut) +
+        "</b> | Dönem Sonu Bakiye: <b>" +
+        formatTL(statement.closing) +
+        "</b></p><table><thead><tr>" +
+        heads +
+        "</tr></thead><tbody>" +
+        body +
+        "</tbody><tfoot>" +
+        foot +
+        "</tfoot></table><script>window.print()<" +
+        "/script></body></html>",
+    );
+    w.document.close();
+  }
+
   if (account.isPending) return <p className="text-muted-foreground">Yükleniyor…</p>;
 
   const acc = account.data;
   const loadError = account.isError || movements.isError || accounts.isError;
+  /**
+   * Devreden bakiye satırı: eskiden yeniye görünümde tablonun en üstünde,
+   * yeniden eskiye görünümde en altta yer alır (kronolojik konumu korunur).
+   */
+  const carryRow = (
+    <TableRow className="bg-muted/40 hover:bg-muted/40">
+      <TableCell colSpan={3} className="text-sm text-muted-foreground">
+        Devreden Bakiye
+        {from ? ` (${formatDate(from)} öncesi)` : " (önceki hareketler)"}
+      </TableCell>
+      <TableCell className="text-right text-muted-foreground">—</TableCell>
+      <TableCell className="text-right text-muted-foreground">—</TableCell>
+      <TableCell className={balanceTone(statement.opening)}>
+        {formatTL(statement.opening)}
+      </TableCell>
+    </TableRow>
+  );
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
@@ -188,7 +310,7 @@ function AccountStatementPage() {
           ← Kasa &amp; Finans
         </Link>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={() => window.print()}>
+          <Button variant="outline" onClick={printStatement}>
             <Printer className="h-4 w-4" />
             Yazdır
           </Button>
@@ -225,7 +347,10 @@ function AccountStatementPage() {
                 type="date"
                 value={from}
                 max={to || undefined}
-                onChange={(e) => setFrom(e.target.value)}
+                onChange={(e) => {
+                  setFrom(e.target.value);
+                  setPage(0);
+                }}
               />
             </div>
             <div className="space-y-1">
@@ -235,7 +360,10 @@ function AccountStatementPage() {
                 type="date"
                 value={to}
                 min={from || undefined}
-                onChange={(e) => setTo(e.target.value)}
+                onChange={(e) => {
+                  setTo(e.target.value);
+                  setPage(0);
+                }}
               />
             </div>
             {(from || to) && (
@@ -244,6 +372,7 @@ function AccountStatementPage() {
                 onClick={() => {
                   setFrom("");
                   setTo("");
+                  setPage(0);
                 }}
               >
                 Temizle
@@ -276,7 +405,32 @@ function AccountStatementPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Tarih</TableHead>
+                  <TableHead>
+                    <div className="flex items-center gap-1">
+                      <span>Tarih</span>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-6 w-6"
+                        aria-label={
+                          "Tarih sırası: " +
+                          STATEMENT_SORT_LABELS[sortOrder] +
+                          " (değiştirmek için tıklayın)"
+                        }
+                        title={"Tarih: " + STATEMENT_SORT_LABELS[sortOrder] + " · sırayı değiştir"}
+                        onClick={() => {
+                          setSortOrder((order) => (order === "asc" ? "desc" : "asc"));
+                          setPage(0);
+                        }}
+                      >
+                        {sortOrder === "asc" ? (
+                          <ArrowUpNarrowWide className="h-4 w-4" />
+                        ) : (
+                          <ArrowDownWideNarrow className="h-4 w-4" />
+                        )}
+                      </Button>
+                    </div>
+                  </TableHead>
                   <TableHead>İşlem</TableHead>
                   <TableHead>Açıklama</TableHead>
                   <TableHead className="text-right">Giren (₺)</TableHead>
@@ -285,19 +439,6 @@ function AccountStatementPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {!movements.isPending && showCarry && (
-                  <TableRow className="bg-muted/40 hover:bg-muted/40">
-                    <TableCell colSpan={3} className="text-sm text-muted-foreground">
-                      Devreden Bakiye
-                      {from ? ` (${formatDate(from)} öncesi)` : " (önceki hareketler)"}
-                    </TableCell>
-                    <TableCell className="text-right text-muted-foreground">—</TableCell>
-                    <TableCell className="text-right text-muted-foreground">—</TableCell>
-                    <TableCell className={balanceTone(statement.opening)}>
-                      {formatTL(statement.opening)}
-                    </TableCell>
-                  </TableRow>
-                )}
                 {movements.isPending && (
                   <TableRow>
                     <TableCell colSpan={6} className="py-8 text-center text-muted-foreground">
@@ -305,6 +446,7 @@ function AccountStatementPage() {
                     </TableCell>
                   </TableRow>
                 )}
+                {!movements.isPending && showCarryHere && sortOrder === "asc" && carryRow}
                 {!movements.isPending && statement.rows.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={6} className="py-8 text-center text-muted-foreground">
@@ -312,7 +454,7 @@ function AccountStatementPage() {
                     </TableCell>
                   </TableRow>
                 )}
-                {statement.rows.map((row) => (
+                {pageRows.map((row) => (
                   <TableRow key={row.id}>
                     <TableCell className="whitespace-nowrap text-muted-foreground">
                       {formatDateTime(row.date)}
@@ -347,6 +489,7 @@ function AccountStatementPage() {
                     <TableCell className={balanceTone(row.run)}>{formatTL(row.run)}</TableCell>
                   </TableRow>
                 ))}
+                {!movements.isPending && showCarryHere && sortOrder === "desc" && carryRow}
               </TableBody>
               <TableFooter>
                 <TableRow>
@@ -366,6 +509,35 @@ function AccountStatementPage() {
               </TableFooter>
             </Table>
           </div>
+          <p className="text-xs text-muted-foreground">
+            Satırlar varsayılan olarak eskiden yeniye (kronolojik) sıralanır; Tarih başlığındaki
+            düğmeyle yeniden eskiye çevrilebilir. Yürüyen Bakiye kolonu her hareketin ardından
+            oluşan toplamı gösterir, bu nedenle en son tarihli satırın bakiyesi Dönem Sonu Bakiye ile
+            aynıdır. Devreden bakiye satırı kronolojik yerinde (eskiden yeniye görünümde en üstte,
+            yeniden eskiye görünümde en altta) görünür. Excel ve yazdırma çıktıları her zaman
+            eskiden yeniye sıralanır ve tüm hareketleri kapsar.
+          </p>
+          {displayRows.length > PAGE_SIZE && (
+            <div className="flex items-center justify-end gap-3">
+              <Button
+                variant="outline"
+                disabled={safePage === 0}
+                onClick={() => setPage(Math.max(0, safePage - 1))}
+              >
+                Önceki
+              </Button>
+              <span className="text-sm">
+                {safePage + 1} / {pageCount}
+              </span>
+              <Button
+                variant="outline"
+                disabled={(safePage + 1) * PAGE_SIZE >= displayRows.length}
+                onClick={() => setPage(Math.min(pageCount - 1, safePage + 1))}
+              >
+                Sonraki
+              </Button>
+            </div>
+          )}
         </>
       )}
     </div>

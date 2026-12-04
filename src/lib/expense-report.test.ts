@@ -7,13 +7,20 @@ import {
 } from "./finance-entry";
 import { DEKONT_FALLBACK_CATEGORY, DEKONT_KIND_CATEGORIES } from "./dekont";
 import {
+  PARTNER_PAYMENT_CATEGORY,
+  PARTNER_PAYMENT_REF_TYPE,
+  PERSONNEL_EXPENSE_CATEGORY,
   expenseDate,
   expenseRowsOf,
+  expenseSharePercent,
   expenseTitle,
+  expenseTotalOfTitle,
   expenseTotals,
   groupExpenses,
   isExpenseRow,
   isOperatingExpenseTitle,
+  isPartnerPayment,
+  partnerPaymentRowsOf,
   withinRange,
   type ExpenseMovement,
 } from "./expense-report";
@@ -193,6 +200,58 @@ describe("gider grupları", () => {
     expect(expenseTotals(rows)).toEqual({ count: 4, total: 1800.5 });
     expect(expenseTotals([])).toEqual({ count: 0, total: 0 });
     expect(groupExpenses([])).toEqual([]);
+  });
+});
+
+describe("ortak ödemeleri ve işletme gideri kartları", () => {
+  const movements: ExpenseMovement[] = [
+    movement({ id: "kira", category: "Kira", amount: 1000 }),
+    movement({ id: "personel", category: PERSONNEL_EXPENSE_CATEGORY, amount: 3000 }),
+    movement({
+      id: "ortak",
+      category: PARTNER_PAYMENT_CATEGORY,
+      ref_type: PARTNER_PAYMENT_REF_TYPE,
+      amount: 5000,
+    }),
+    // Başlık değişse de `ref_type` ile ortak ödemesi tanınır.
+    movement({ id: "ortak2", category: "Özel başlık", ref_type: PARTNER_PAYMENT_REF_TYPE, amount: 700 }),
+    movement({ id: "ortak-iade", category: PARTNER_PAYMENT_CATEGORY, direction: "in", amount: 400 }),
+    movement({
+      id: "ortak-iptal",
+      category: PARTNER_PAYMENT_CATEGORY,
+      amount: 250,
+      cancelled_at: "2026-01-16T09:00:00.000Z",
+    }),
+  ];
+
+  it("ortak ödemelerini standart işletme gideri listesinden ve toplamından çıkarır", () => {
+    const rows = expenseRowsOf(movements);
+    expect(rows.map((row) => row.id)).toEqual(["kira", "personel"]);
+    expect(expenseTotals(rows)).toEqual({ count: 2, total: 4000 });
+    expect(rows.some((row) => row.title === PARTNER_PAYMENT_CATEGORY)).toBe(false);
+  });
+
+  it("ortak ödemelerini ayrı satırlarda raporlar (giriş ve iptal hariç)", () => {
+    const rows = partnerPaymentRowsOf(movements);
+    expect(rows.map((row) => row.id)).toEqual(["ortak", "ortak2"]);
+    expect(expenseTotals(rows)).toEqual({ count: 2, total: 5700 });
+    expect(isPartnerPayment(movement({ ref_type: PARTNER_PAYMENT_REF_TYPE }))).toBe(true);
+    expect(isPartnerPayment(movement({ category: PERSONNEL_EXPENSE_CATEGORY }))).toBe(false);
+  });
+
+  it("personel giderlerini ayrı kartta toplar", () => {
+    const rows = expenseRowsOf(movements);
+    expect(expenseTotalOfTitle(rows, PERSONNEL_EXPENSE_CATEGORY)).toBe(3000);
+    expect(expenseTotalOfTitle(rows, "Kira")).toBe(1000);
+    expect(expenseTotalOfTitle(rows, "Olmayan başlık")).toBe(0);
+    expect(expenseTotalOfTitle([], PERSONNEL_EXPENSE_CATEGORY)).toBe(0);
+  });
+
+  it("kategori payını genel toplama göre yüzde olarak verir", () => {
+    expect(expenseSharePercent(250, 1000)).toBe(25);
+    expect(expenseSharePercent(1, 3)).toBe(33.3);
+    expect(expenseSharePercent(1000, 1000)).toBe(100);
+    expect(expenseSharePercent(10, 0)).toBe(0);
   });
 });
 

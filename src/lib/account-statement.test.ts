@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildAccountStatement,
+  sortStatementRows,
   statementTransferFor,
   type StatementAccount,
   type StatementMovement,
@@ -288,5 +289,89 @@ describe("hesap ekstresi", () => {
     expect(statement.opening).toBe(0);
     expect(statement.rows.map((row) => row.run)).toEqual([500, 300]);
     expect(statement.closing).toBe(300);
+  });
+
+  it("satırlar varsayılan olarak eskiden yeniye gelir ve dönem sonu bakiye son satırla eşittir", () => {
+    const statement = buildAccountStatement({
+      accountId: "kasa",
+      accounts,
+      movements: [
+        {
+          id: "c",
+          account_id: "kasa",
+          direction: "out",
+          amount: 100,
+          category: "Yakıt",
+          created_at: "2026-03-03T10:00:00+03:00",
+        },
+        {
+          id: "a",
+          account_id: "kasa",
+          direction: "in",
+          amount: 1000,
+          category: "Tahsilat",
+          created_at: "2026-03-01T09:00:00+03:00",
+        },
+        {
+          id: "b",
+          account_id: "kasa",
+          direction: "out",
+          amount: 400,
+          category: "Kira",
+          created_at: "2026-03-02T10:00:00+03:00",
+        },
+      ],
+      currentBalance: 500,
+    });
+
+    expect(statement.rows.map((row) => row.id)).toEqual(["a", "b", "c"]);
+    expect(statement.rows.map((row) => row.run)).toEqual([1000, 600, 500]);
+    expect(statement.rows[statement.rows.length - 1]?.run).toBe(statement.closing);
+    expect(sortStatementRows(statement.rows).map((row) => row.id)).toEqual(["a", "b", "c"]);
+  });
+
+  it("yeniden eskiye görünümde yürüyen bakiye değerleri korunur", () => {
+    const statement = buildAccountStatement({
+      accountId: "kasa",
+      accounts,
+      movements: [
+        {
+          id: "a",
+          account_id: "kasa",
+          direction: "in",
+          amount: 1000,
+          category: "Tahsilat",
+          created_at: "2026-03-01T09:00:00+03:00",
+        },
+        {
+          id: "b",
+          account_id: "kasa",
+          direction: "out",
+          amount: 400,
+          category: "Kira",
+          created_at: "2026-03-02T10:00:00+03:00",
+        },
+        {
+          id: "c",
+          account_id: "kasa",
+          direction: "out",
+          amount: 100,
+          category: "Yakıt",
+          created_at: "2026-03-03T10:00:00+03:00",
+        },
+      ],
+      currentBalance: 500,
+    });
+    const reversed = sortStatementRows(statement.rows, "desc");
+
+    expect(reversed.map((row) => row.id)).toEqual(["c", "b", "a"]);
+    expect(reversed.map((row) => row.run)).toEqual([500, 600, 1000]);
+    expect(reversed[0]?.run).toBe(statement.closing);
+    // Excel / yazdırma için kronolojik sıra ayrıca üretilir.
+    expect(sortStatementRows(statement.rows, "asc").map((row) => row.id)).toEqual([
+      "a",
+      "b",
+      "c",
+    ]);
   });
 });

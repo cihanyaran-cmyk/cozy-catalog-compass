@@ -80,7 +80,7 @@ function Reports() {
     <Tabs value={tab} onValueChange={setTab}>
     <PinnedList header={<>
       <PageHeader title="Raporlar" description="Seçilen tarih aralığındaki onaylı satışlar" actions={<>
-        <Button asChild variant="outline"><Link to="/gelir-gider">Gelir gider</Link></Button>
+        <Button asChild variant="outline"><Link to="/gelir-gider">İşletme giderleri</Link></Button>
         {tab === "ozet" && <>
           <Button variant="outline" onClick={() => d && downloadCsv(`rapor_${from}_${to}.csv`, ["Ürün", "Adet", "Tutar"], d.topProducts.map((p) => [p.name, p.qty, p.total]))}><Download />Excel</Button>
           <Button variant="outline" onClick={() => window.print()}><Printer />PDF / Yazdır</Button>

@@ -50,7 +50,7 @@ const NAV = [
   { to: "/virman", label: "Virman", icon: Wallet, roles: ALL_ROLES },
   { to: "/alislar", label: "Satın Alma", icon: PackagePlus, roles: ALL_ROLES },
   { to: "/servis", label: "İade & Servis", icon: Wrench, roles: ALL_ROLES },
-  { to: "/gelir-gider", label: "Gelir Gider Raporu", icon: BarChart3, roles: ALL_ROLES },
+  { to: "/gelir-gider", label: "İşletme Giderleri", icon: BarChart3, roles: ALL_ROLES },
   { to: "/raporlar", label: "Raporlar", icon: BarChart3, roles: ALL_ROLES },
   { to: "/tedarikciler", label: "Tedarikçiler", icon: Truck, roles: ALL_ROLES },
   {

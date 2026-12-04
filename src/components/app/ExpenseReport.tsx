@@ -20,17 +20,25 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/lib/auth";
 import { downloadCsv } from "@/lib/reports";
 import { formatTL } from "@/lib/format";
 import { todayISO } from "@/lib/finance";
 import {
+  PERSONNEL_EXPENSE_CATEGORY,
   expenseRowsOf,
+  expenseSharePercent,
+  expenseTotalOfTitle,
   expenseTotals,
   groupExpenses,
+  partnerPaymentRowsOf,
   type ExpenseCounterpart,
   type ExpenseMovement,
   type ExpenseRow,
 } from "@/lib/expense-report";
+
+const REPORT_TITLE = "İşletme Giderleri (Masraf) Raporu";
+const REPORT_DETAIL_TITLE = "Kategori dağılımı";
 
 type TransferRow = { id: string; source_kind: string; target_kind: string };
 
@@ -102,12 +110,20 @@ function printTable(
   w.document.close();
 }
 
-/** Tarih aralığındaki kasa / banka giderlerinin başlık bazlı özeti. */
-export function ExpenseReport() {
+/**
+ * Tarih aralığındaki gerçek işletme giderlerinin (masraf) başlık bazlı özeti.
+ *
+ * Tahsilat, müşteri iadesi, tedarikçi ödemesi, virman, açılış/devir ve sayım
+ * farkı dekontları gider sayılmaz. Ortak ödemeleri standart toplama girmez,
+ * yalnızca yöneticiye ayrı bilgi satırı olarak gösterilir.
+ */
+export function ExpenseReport({ embedded = false }: { embedded?: boolean } = {}) {
   const [from, setFrom] = useState(monthStart);
   const [to, setTo] = useState(todayISO);
   const [detailTitle, setDetailTitle] = useState<string | null>(null);
   const valid = Boolean(from && to && from <= to);
+  const { hasRole } = useAuth();
+  const isAdmin = hasRole("admin");
 
   const report = useQuery({
     queryKey: ["expense-report", from, to],
@@ -144,35 +160,57 @@ export function ExpenseReport() {
             .order("created_at", { ascending: false })
             .limit(5000)
         ).data ?? [];
-      return expenseRowsOf(movements, (m) => transferCounterpartOf(m, transfers), { from, to });
+      const counterpartOf = (m: ExpenseMovement) => transferCounterpartOf(m, transfers);
+      return {
+        rows: expenseRowsOf(movements, counterpartOf, { from, to }),
+        partnerRows: partnerPaymentRowsOf(movements, counterpartOf, { from, to }),
+      };
     },
   });
 
-  const rows: ExpenseRow[] = report.data ?? [];
+  const rows: ExpenseRow[] = report.data?.rows ?? [];
+  const partnerRows: ExpenseRow[] = report.data?.partnerRows ?? [];
   const groups = groupExpenses(rows);
   const totals = expenseTotals(rows);
+  const personnelTotal = expenseTotalOfTitle(rows, PERSONNEL_EXPENSE_CATEGORY);
+  const partnerTotals = expenseTotals(partnerRows);
   const detailRows = detailTitle ? rows.filter((row) => row.title === detailTitle) : [];
   const detailTotals = expenseTotals(detailRows);
   const range = trDay(from) + " — " + trDay(to);
 
   function exportSummary() {
     downloadCsv(
-      `gider_ozeti_${from}_${to}.csv`,
-      ["Gider Başlığı", "İşlem Adedi", "Toplam (TL)"],
+      `isletme_giderleri_${from}_${to}.csv`,
+      ["Gider Başlığı", "İşlem Adedi", "Toplam (TL)", "Pay (%)"],
       [
-        ...groups.map((g) => [g.title, g.count, g.total]),
-        ["Genel Toplam", totals.count, totals.total],
+        ...groups.map((g) => [
+          g.title,
+          g.count,
+          g.total,
+          expenseSharePercent(g.total, totals.total),
+        ]),
+        ["Genel Toplam", totals.count, totals.total, 100],
       ],
     );
   }
 
   function printSummary() {
     printTable(
-      "Gider Özeti",
+      REPORT_TITLE,
       "Tarih aralığı: " + range,
-      ["Gider Başlığı", "İşlem Adedi", "Toplam"],
-      groups.map((g) => [g.title, String(g.count), formatTL(g.total)]),
-      ["Genel Toplam", String(totals.count), formatTL(totals.total)],
+      ["Gider Başlığı", "İşlem Adedi", "Toplam", "Pay"],
+      groups.map((g) => [
+        g.title,
+        String(g.count),
+        formatTL(g.total),
+        "%" + expenseSharePercent(g.total, totals.total).toLocaleString("tr-TR"),
+      ]),
+      [
+        "Genel Toplam",
+        String(totals.count),
+        formatTL(totals.total),
+        totals.total ? "%100" : "%0",
+      ],
     );
   }
 
@@ -191,7 +229,7 @@ export function ExpenseReport() {
   function printDetail() {
     if (!detailTitle) return;
     printTable(
-      "Gider Detayı — " + detailTitle,
+      "İşletme gideri detayı — " + detailTitle,
       "Tarih aralığı: " + range,
       ["Tarih", "Hesap", "Açıklama", "Tutar"],
       detailRows.map((row) => [
@@ -208,11 +246,12 @@ export function ExpenseReport() {
     <section className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="max-w-xl">
-          <h2 className="font-display text-xl font-semibold">Gider özeti</h2>
+          {!embedded && <h2 className="font-display text-xl font-semibold">{REPORT_TITLE}</h2>}
           <p className="text-sm text-muted-foreground">
-            Yalnızca işletme giderleri (kira, elektrik/su, nakliye, mutfak, maaş, vergi…) başlığa
-            göre toplanır. İptal edilen hareketler, kasa/banka virmanları ve cari hareketleri
-            (tedarikçi ödemesi, müşteri iadesi) sayılmaz.
+            Yalnızca gerçek işletme giderleri (kira, elektrik/su, nakliye, mutfak, personel, vergi,
+            banka masrafı…) başlığa göre toplanır. Tahsilat, müşteri iadesi, tedarikçi ödemesi,
+            kasa/banka virmanı, açılış/devir ve sayım farkı dekontları gider sayılmaz; ortak
+            ödemeleri standart işletme gideri toplamına girmez.
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-2">
@@ -258,80 +297,100 @@ export function ExpenseReport() {
       )}
       {report.isError && (
         <p role="alert" className="text-sm text-destructive">
-          Gider özeti yüklenemedi.
+          İşletme giderleri raporu yüklenemedi.
         </p>
       )}
 
       <MoneyTotals
         values={[
-          ["Toplam Gider", formatTL(totals.total)],
-          ["Gider Başlığı Sayısı", String(groups.length)],
-          ["İşlem Adedi", String(totals.count)],
+          ["Toplam İşletme Gideri (₺)", formatTL(totals.total)],
+          ["Personel Giderleri (₺)", formatTL(personnelTotal)],
+          ["Kayıt / Fiş Sayısı", String(totals.count)],
         ]}
       />
 
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Gider Başlığı</TableHead>
-            <TableHead className="text-right">İşlem Adedi</TableHead>
-            <TableHead className="text-right">Toplam</TableHead>
-            <TableHead className="text-right">Detay</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {groups.map((group) => (
-            <TableRow
-              key={group.title}
-              className="cursor-pointer"
-              onClick={() => setDetailTitle(group.title)}
-            >
-              <TableCell className="font-medium">
-                <Button
-                  variant="link"
-                  className="h-auto p-0 text-left font-medium"
-                  onClick={() => setDetailTitle(group.title)}
-                >
-                  {group.title}
-                </Button>
-              </TableCell>
-              <TableCell className="text-right tabular-nums">{group.count}</TableCell>
-              <TableCell className="text-right font-medium tabular-nums">
-                {formatTL(group.total)}
-              </TableCell>
-              <TableCell className="text-right">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  aria-label={group.title + " detayını aç"}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    setDetailTitle(group.title);
-                  }}
-                >
-                  <Receipt className="h-4 w-4" />
-                  Detay
-                </Button>
-              </TableCell>
-            </TableRow>
-          ))}
-          {!groups.length && (
+      {isAdmin && partnerTotals.count > 0 && (
+        <p className="rounded-lg border bg-muted/40 p-3 text-xs text-muted-foreground">
+          Ortak ödemeleri standart işletme giderine ve yukarıdaki toplama dahil edilmez:{" "}
+          {partnerTotals.count} kayıt · {formatTL(partnerTotals.total)} (yalnızca yönetici görür;
+          ayrıntı için <span className="font-medium">/ortaklar</span>).
+        </p>
+      )}
+
+      <div className="space-y-2">
+        <h3 className="font-display text-base font-semibold">{REPORT_DETAIL_TITLE}</h3>
+        <Table>
+          <TableHeader>
             <TableRow>
-              <TableCell colSpan={4} className="py-8 text-center text-muted-foreground">
-                {report.isPending && valid ? "Yükleniyor…" : "Bu tarih aralığında gider yok."}
-              </TableCell>
+              <TableHead>Gider Başlığı</TableHead>
+              <TableHead className="text-right">İşlem Adedi</TableHead>
+              <TableHead className="text-right">Toplam</TableHead>
+              <TableHead className="text-right">Pay</TableHead>
+              <TableHead className="text-right">Detay</TableHead>
             </TableRow>
-          )}
-          {groups.length > 0 && (
-            <TableRow className="bg-muted/40 font-semibold">
-              <TableCell>Genel Toplam</TableCell>
-              <TableCell className="text-right tabular-nums">{totals.count}</TableCell>
-              <TableCell className="text-right tabular-nums">{formatTL(totals.total)}</TableCell>
-              <TableCell />
-            </TableRow>
-          )}
-        </TableBody>
-      </Table>
+          </TableHeader>
+          <TableBody>
+            {groups.map((group) => (
+              <TableRow
+                key={group.title}
+                className="cursor-pointer"
+                onClick={() => setDetailTitle(group.title)}
+              >
+                <TableCell className="font-medium">
+                  <Button
+                    variant="link"
+                    className="h-auto p-0 text-left font-medium"
+                    onClick={() => setDetailTitle(group.title)}
+                  >
+                    {group.title}
+                  </Button>
+                </TableCell>
+                <TableCell className="text-right tabular-nums">{group.count}</TableCell>
+                <TableCell className="text-right font-medium tabular-nums">
+                  {formatTL(group.total)}
+                </TableCell>
+                <TableCell className="text-right tabular-nums text-muted-foreground">
+                  %{expenseSharePercent(group.total, totals.total).toLocaleString("tr-TR")}
+                </TableCell>
+                <TableCell className="text-right">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label={group.title + " detayını aç"}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setDetailTitle(group.title);
+                    }}
+                  >
+                    <Receipt className="h-4 w-4" />
+                    Detay
+                  </Button>
+                </TableCell>
+              </TableRow>
+            ))}
+            {!groups.length && (
+              <TableRow>
+                <TableCell colSpan={5} className="py-8 text-center text-muted-foreground">
+                  {report.isPending && valid
+                    ? "Yükleniyor…"
+                    : "Bu tarih aralığında işletme gideri yok."}
+                </TableCell>
+              </TableRow>
+            )}
+            {groups.length > 0 && (
+              <TableRow className="bg-muted/40 font-semibold">
+                <TableCell>Genel Toplam</TableCell>
+                <TableCell className="text-right tabular-nums">{totals.count}</TableCell>
+                <TableCell className="text-right tabular-nums">{formatTL(totals.total)}</TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {totals.total ? "%100" : "%0"}
+                </TableCell>
+                <TableCell />
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
+      </div>
 
       <Dialog
         open={Boolean(detailTitle)}

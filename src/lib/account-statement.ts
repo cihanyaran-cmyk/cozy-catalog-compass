@@ -58,6 +58,25 @@ export type AccountStatement = {
   totalOut: number;
 };
 
+/** Ekstre tablosu sıralaması: `asc` eskiden yeniye (varsayılan), `desc` yeniden eskiye. */
+export type StatementSortOrder = "asc" | "desc";
+
+export const STATEMENT_SORT_LABELS: Record<StatementSortOrder, string> = {
+  asc: "Eskiden yeniye",
+  desc: "Yeniden eskiye",
+};
+
+/**
+ * Ekstre satırlarını seçilen yönde dizer. `run` (yürüyen bakiye) değerleri
+ * kronolojik hesaplandığı için sıra değişse de aynı kalır.
+ */
+export function sortStatementRows<T extends AccountStatementRow>(
+  rows: readonly T[],
+  order: StatementSortOrder = "asc",
+): T[] {
+  return order === "desc" ? [...rows].reverse() : [...rows];
+}
+
 const money = (value: number) => Math.round(value * 100) / 100;
 const effectOf = (movement: StatementMovement) =>
   (movement.direction === "in" ? 1 : -1) * Number(movement.amount ?? 0);
