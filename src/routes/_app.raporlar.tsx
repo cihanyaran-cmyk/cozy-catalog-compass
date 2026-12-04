@@ -5,6 +5,7 @@ import { Download, Printer } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader } from "@/components/app/PageHeader";
 import { MoneyTotals } from "@/components/app/MoneyTotals";
+import { SummaryCards, type SummaryTone } from "@/components/app/SummaryCards";
 import { PinnedList } from "@/components/app/PinnedList";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,6 +14,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatTL } from "@/lib/format";
 import { summarize, downloadCsv, collectionsByMethod } from "@/lib/reports";
 import { cashFlowSummary } from "@/lib/business-controls";
+import { expenseRowsOf } from "@/lib/expense-report";
+import { salesOverview, toPnlDocuments, transferCounterpartOf } from "@/lib/sales-overview";
 import { todayISO } from "@/lib/finance";
 
 /** Bilanço kokpiti ağır sorgular içerir; yalnızca sekmesi açıldığında yüklenir. */
@@ -46,27 +49,38 @@ function Reports() {
         for (let o = 0; ; o += 1000) { const { data, error } = await page(o, o + 999); if (error) throw error; out.push(...(data ?? [])); if (!data || data.length < 1000) break; }
         return out;
       }
-      const [itemRows, payRows, cashRows, profiles, stock, cust, sup] = await Promise.all([
-        all((a, b) => supabase.from("sale_items").select("id, quantity, line_total, vat_rate, products(name, purchase_price), sales!inner(confirmed_at, doc_type, status, created_by, archived_at)")
+      const [itemRows, payRows, cashRows, transfers, profiles, stock, cust, sup] = await Promise.all([
+        all((a, b) => supabase.from("sale_items").select("id, quantity, line_total, vat_rate, products(name, purchase_price), sales!inner(id, total, subtotal, discount, confirmed_at, doc_type, status, created_by, archived_at)")
           .not("sales.confirmed_at", "is", null).neq("sales.status", "cancelled").neq("sales.doc_type", "quote").is("sales.archived_at", null)
           .gte("sales.confirmed_at", startTs).lt("sales.confirmed_at", endTs).order("id").range(a, b)),
         all((a, b) => supabase.from("payments").select("id, method, amount, direction, cancelled_at").is("cancelled_at", null).gte("created_at", startTs).lt("created_at", endTs).order("id").range(a, b)),
-        all((a, b) => supabase.from("cash_movements").select("id, direction, amount, ref_type, cancelled_at").is("cancelled_at", null).gte("created_at", startTs).lt("created_at", endTs).order("id").range(a, b)),
+        all((a, b) => supabase.from("cash_movements").select("id, direction, amount, category, description, ref_type, ref_id, created_at, cancelled_at, cash_accounts(name)").is("cancelled_at", null).gte("created_at", startTs).lt("created_at", endTs).order("id").range(a, b)),
+        all((a, b) => supabase.from("finance_transfers").select("id, source_kind, target_kind").is("cancelled_at", null).gte("created_at", startTs).lt("created_at", endTs).order("id").range(a, b)),
         supabase.from("profiles").select("id, full_name"),
         supabase.from("stock").select("quantity, products(purchase_price)"),
         supabase.from("customers").select("balance"),
         supabase.from("suppliers").select("balance"),
       ]);
-      const items = { data: itemRows };
       const names = new Map((profiles.data ?? []).map((p) => [p.id, p.full_name]));
-      const lines = (items.data ?? []).map((i) => ({
+      const lines = itemRows.map((i) => ({
         product: i.products?.name ?? "—", quantity: i.quantity, line_total: Number(i.line_total), vat_rate: Number(i.vat_rate),
         purchase_price: Number(i.products?.purchase_price ?? 0), staff: names.get(i.sales?.created_by ?? "") || "Bilinmiyor",
       }));
+      const movements = cashRows.map((c) => ({ ...c, amount: Number(c.amount) }));
+      const methods = collectionsByMethod(payRows.map((p) => ({ ...p, amount: Number(p.amount) })));
       return {
         ...summarize(lines),
-        methods: collectionsByMethod(payRows.map((p) => ({ ...p, amount: Number(p.amount) }))),
-        cash: cashFlowSummary(cashRows.map((c) => ({ ...c, amount: Number(c.amount) }))),
+        methods,
+        cash: cashFlowSummary(movements),
+        // Net kartlar: iskonto düşülmüş ciro, dönem tahsilatı ve gerçekleşen giderler.
+        overview: salesOverview({
+          documents: toPnlDocuments(itemRows.map((i) => ({
+            quantity: i.quantity, line_total: i.line_total, vat_rate: i.vat_rate,
+            purchase_price: i.products?.purchase_price ?? 0, sales: i.sales,
+          }))),
+          expenses: expenseRowsOf(movements, (m) => transferCounterpartOf(m, transfers), { from, to }),
+          collections: methods,
+        }),
         stockValue: (stock.data ?? []).reduce((t, s) => t + Math.max(0, s.quantity) * Number(s.products?.purchase_price ?? 0), 0),
         receivable: (cust.data ?? []).reduce((t, c) => t + Math.max(0, Number(c.balance)), 0),
         payable: (sup.data ?? []).reduce((t, c) => t + Math.max(0, Number(c.balance)), 0),
@@ -76,6 +90,14 @@ function Reports() {
   const d = data.data;
   const cards = [["Ciro (KDV dahil)", d?.revenue], ["Ciro (KDV hariç)", d?.netRevenue], ["Brüt kâr", d?.profit], ["Nakit tahsilat", d?.methods.cash], ["Kart tahsilat", d?.methods.card], ["Havale tahsilat", d?.methods.transfer], ["Net nakit akışı", d?.cash.net], ["Stok değeri (alış)", d?.stockValue], ["Müşteri alacağı", d?.receivable], ["Tedarikçi borcu", d?.payable]] as const;
   const money = (value: number | undefined) => value === undefined ? "—" : formatTL(value);
+  const overview = d?.overview;
+  const remaining = overview?.remainingReceivable;
+  const netProfit = overview?.netProfit;
+  const summaryCards: [string, string, SummaryTone][] = [
+    ["Toplam Tahsilat", money(overview?.totalCollections), "default"],
+    ["Dönem Kalan Alacağı", money(remaining), (remaining ?? 0) > 0 ? "warning" : "default"],
+    ["Dönem Net Kârı", money(netProfit), netProfit === undefined ? "default" : netProfit < 0 ? "negative" : "positive"],
+  ];
   return (
     <Tabs value={tab} onValueChange={setTab}>
     <PinnedList header={<>
@@ -98,6 +120,25 @@ function Reports() {
     </>}>
       <TabsContent value="ozet">
         <MoneyTotals values={cards.map(([label, value]): [string, string] => [label, money(value)])} />
+        <SummaryCards values={summaryCards} />
+        {overview && (
+          <p className="mb-4 text-xs text-muted-foreground">
+            Toplam tahsilat = nakit + kart + havale
+            {overview.otherCollections > 0
+              ? ` (diğer yöntemlerdeki ${formatTL(overview.otherCollections)} bu karta girmez)`
+              : ""}
+            . Dönem kalan alacağı, iskonto düşülmüş KDV dahil ciro {formatTL(overview.revenue)} − toplam
+            tahsilat {formatTL(overview.totalCollections)}
+            {overview.receivableDifference < 0
+              ? `; fazla tahsilat ${formatTL(-overview.receivableDifference)} olduğu için kart 0 gösterir`
+              : ""}
+            . Dönem net kârı = brüt kâr {formatTL(overview.grossProfit)} − işletme giderleri (personel hariç){" "}
+            {formatTL(overview.otherOperatingExpenses)} − personel giderleri{" "}
+            {formatTL(overview.personnelExpenses)}. Cari hareketleri, virmanlar ve ortak ödemeleri gider
+            sayılmaz.
+          </p>
+        )}
+
         <div className="grid gap-6 lg:grid-cols-2">
           <div className="rounded-lg border bg-card"><h2 className="border-b p-4 font-semibold">En çok satan ürünler</h2>
             <Table fit><TableHeader className="[&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:bg-card"><TableRow><TableHead>Ürün</TableHead><TableHead className="text-right">Adet</TableHead><TableHead className="text-right">Tutar</TableHead></TableRow></TableHeader>
