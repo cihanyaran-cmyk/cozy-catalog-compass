@@ -154,6 +154,21 @@ describe("gider satırları", () => {
     expect(row?.date).toBe("2026-01-15");
   });
 
+  it("bordro satırını kilit için refType ile taşır", () => {
+    const rows = expenseRowsOf([
+      movement({ id: "kira", ref_type: null }),
+      movement({
+        id: "personel",
+        category: PERSONNEL_EXPENSE_CATEGORY,
+        ref_type: "personnel_payment",
+      }),
+      movement({ id: "bosluk", ref_type: "   " }),
+    ]);
+    expect(rows.find((row) => row.id === "kira")?.refType).toBeNull();
+    expect(rows.find((row) => row.id === "personel")?.refType).toBe("personnel_payment");
+    expect(rows.find((row) => row.id === "bosluk")?.refType).toBeNull();
+  });
+
   it("cari hareketlerini ve virmanları satırlardan eler", () => {
     const rows = expenseRowsOf(
       [
@@ -214,8 +229,18 @@ describe("ortak ödemeleri ve işletme gideri kartları", () => {
       amount: 5000,
     }),
     // Başlık değişse de `ref_type` ile ortak ödemesi tanınır.
-    movement({ id: "ortak2", category: "Özel başlık", ref_type: PARTNER_PAYMENT_REF_TYPE, amount: 700 }),
-    movement({ id: "ortak-iade", category: PARTNER_PAYMENT_CATEGORY, direction: "in", amount: 400 }),
+    movement({
+      id: "ortak2",
+      category: "Özel başlık",
+      ref_type: PARTNER_PAYMENT_REF_TYPE,
+      amount: 700,
+    }),
+    movement({
+      id: "ortak-iade",
+      category: PARTNER_PAYMENT_CATEGORY,
+      direction: "in",
+      amount: 400,
+    }),
     movement({
       id: "ortak-iptal",
       category: PARTNER_PAYMENT_CATEGORY,

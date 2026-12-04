@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { FileSpreadsheet, Printer, Receipt } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileSpreadsheet, Printer, Receipt } from "lucide-react";
+import { ExpenseMovementActions } from "@/components/app/ExpenseMovementActions";
 import { MoneyTotals } from "@/components/app/MoneyTotals";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -39,6 +40,9 @@ import {
 
 const REPORT_TITLE = "İşletme Giderleri (Masraf) Raporu";
 const REPORT_DETAIL_TITLE = "Kategori dağılımı";
+const REPORT_RECEIPTS_TITLE = "Gider Hareketleri (Fiş Listesi)";
+/** Fiş listesi sayfa boyu: sunucudan dönem toplamı için tamamı okunur, tabloda sayfalanır. */
+const RECEIPTS_PAGE_SIZE = 50;
 
 type TransferRow = { id: string; source_kind: string; target_kind: string };
 
@@ -121,9 +125,11 @@ export function ExpenseReport({ embedded = false }: { embedded?: boolean } = {})
   const [from, setFrom] = useState(monthStart);
   const [to, setTo] = useState(todayISO);
   const [detailTitle, setDetailTitle] = useState<string | null>(null);
+  const [receiptsPage, setReceiptsPage] = useState(0);
   const valid = Boolean(from && to && from <= to);
   const { hasRole } = useAuth();
   const isAdmin = hasRole("admin");
+  const canManageExpenses = hasRole("accounting");
 
   const report = useQuery({
     queryKey: ["expense-report", from, to],
@@ -176,6 +182,12 @@ export function ExpenseReport({ embedded = false }: { embedded?: boolean } = {})
   const partnerTotals = expenseTotals(partnerRows);
   const detailRows = detailTitle ? rows.filter((row) => row.title === detailTitle) : [];
   const detailTotals = expenseTotals(detailRows);
+  const receiptsPageCount = Math.max(1, Math.ceil(rows.length / RECEIPTS_PAGE_SIZE));
+  const receiptsPageSafe = Math.min(receiptsPage, receiptsPageCount - 1);
+  const receiptsRows = rows.slice(
+    receiptsPageSafe * RECEIPTS_PAGE_SIZE,
+    receiptsPageSafe * RECEIPTS_PAGE_SIZE + RECEIPTS_PAGE_SIZE,
+  );
   const range = trDay(from) + " — " + trDay(to);
 
   function exportSummary() {
@@ -205,12 +217,7 @@ export function ExpenseReport({ embedded = false }: { embedded?: boolean } = {})
         formatTL(g.total),
         "%" + expenseSharePercent(g.total, totals.total).toLocaleString("tr-TR"),
       ]),
-      [
-        "Genel Toplam",
-        String(totals.count),
-        formatTL(totals.total),
-        totals.total ? "%100" : "%0",
-      ],
+      ["Genel Toplam", String(totals.count), formatTL(totals.total), totals.total ? "%100" : "%0"],
     );
   }
 
@@ -264,7 +271,10 @@ export function ExpenseReport({ embedded = false }: { embedded?: boolean } = {})
               type="date"
               className="w-40"
               value={from}
-              onChange={(e) => setFrom(e.target.value)}
+              onChange={(e) => {
+                setFrom(e.target.value);
+                setReceiptsPage(0);
+              }}
             />
           </div>
           <div className="space-y-1">
@@ -276,7 +286,10 @@ export function ExpenseReport({ embedded = false }: { embedded?: boolean } = {})
               type="date"
               className="w-40"
               value={to}
-              onChange={(e) => setTo(e.target.value)}
+              onChange={(e) => {
+                setTo(e.target.value);
+                setReceiptsPage(0);
+              }}
             />
           </div>
           <Button variant="outline" onClick={exportSummary} disabled={!rows.length}>
@@ -390,6 +403,92 @@ export function ExpenseReport({ embedded = false }: { embedded?: boolean } = {})
             )}
           </TableBody>
         </Table>
+      </div>
+
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h3 className="font-display text-base font-semibold">{REPORT_RECEIPTS_TITLE}</h3>
+            <p className="text-xs text-muted-foreground">
+              Seçili dönemdeki gerçek işletme gideri fişleri. Düzenleme ve silme, Kasa &amp; Finans
+              ekranındaki akışla aynıdır: hesap bakiyesi otomatik düzeltilir, silinen fiş
+              arşivlenir. Personel ve ortak bordro satırları buradan değiştirilemez; düzeltme
+              /personel-takip veya /ortaklar ekranından yapılır.
+            </p>
+          </div>
+        </div>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Tarih</TableHead>
+              <TableHead>Hesap (Kasa/Banka)</TableHead>
+              <TableHead>Gider Başlığı</TableHead>
+              <TableHead>Açıklama</TableHead>
+              <TableHead className="text-right">Tutar (₺)</TableHead>
+              {canManageExpenses && <TableHead className="text-right">İşlemler</TableHead>}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {receiptsRows.map((row) => (
+              <TableRow key={row.id}>
+                <TableCell className="whitespace-nowrap">{trDay(row.date)}</TableCell>
+                <TableCell>{row.account || "—"}</TableCell>
+                <TableCell className="font-medium">{row.title}</TableCell>
+                <TableCell className="max-w-72 whitespace-normal break-words">
+                  {row.description || "—"}
+                </TableCell>
+                <TableCell className="whitespace-nowrap text-right font-medium tabular-nums">
+                  {formatTL(row.amount)}
+                </TableCell>
+                {canManageExpenses && (
+                  <TableCell className="text-right">
+                    <ExpenseMovementActions movementId={row.id} refType={row.refType} />
+                  </TableCell>
+                )}
+              </TableRow>
+            ))}
+            {!rows.length && (
+              <TableRow>
+                <TableCell
+                  colSpan={canManageExpenses ? 6 : 5}
+                  className="py-8 text-center text-muted-foreground"
+                >
+                  {report.isPending && valid
+                    ? "Yükleniyor…"
+                    : "Bu tarih aralığında işletme gideri fişi yok."}
+                </TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
+        {rows.length > RECEIPTS_PAGE_SIZE && (
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground print:hidden">
+            <span>
+              {rows.length} fiş · sayfa {receiptsPageSafe + 1}/{receiptsPageCount} · her sayfada{" "}
+              {RECEIPTS_PAGE_SIZE} kayıt
+            </span>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={receiptsPageSafe === 0}
+                onClick={() => setReceiptsPage(receiptsPageSafe - 1)}
+              >
+                <ChevronLeft className="h-4 w-4" />
+                Önceki
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={receiptsPageSafe >= receiptsPageCount - 1}
+                onClick={() => setReceiptsPage(receiptsPageSafe + 1)}
+              >
+                Sonraki
+                <ChevronRight className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+        )}
       </div>
 
       <Dialog

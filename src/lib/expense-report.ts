@@ -44,6 +44,12 @@ export type ExpenseRow = {
   account: string;
   description: string;
   amount: number;
+  /**
+   * Kasa hareketinin kayıt türü (`ref_type`). Personel / ortak bordro satırları
+   * (`personnel_payment`, `partner_payment`) fiş listesinde kilitlidir: yalnızca
+   * bordro ekranından iptal edilebilirler (bkz. `expense-edit`).
+   */
+  refType?: string | null;
 };
 
 export type ExpenseGroup = { title: string; count: number; total: number };
@@ -164,6 +170,7 @@ export function toExpenseRow(
     account: movement.cash_accounts?.name ?? "",
     description: cleanEntryDescription(movement.description),
     amount: roundMoney(Number(movement.amount)),
+    refType: (movement.ref_type ?? "").trim() || null,
   };
 }
 
