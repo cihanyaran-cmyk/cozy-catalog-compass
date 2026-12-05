@@ -50,10 +50,7 @@ import {
   SUPPLIER_PAYMENT_CATEGORY,
   TRANSFER_CATEGORY,
   cleanEntryDescription,
-  expenseAutoDescription,
   expenseEntryError,
-  expenseNote,
-  expenseSettlement,
   hasParty,
   isDekontMode,
   isExpenseMode,
@@ -66,6 +63,7 @@ import {
   type FinanceEntryValues,
   type FinanceMode,
 } from "@/lib/finance-entry";
+import { expensePostMessage, expensePostPlan, runExpensePost } from "@/lib/expense-post";
 import { isDekontCategory } from "@/lib/dekont";
 import { formatTL, formatDate, formatDateTime } from "@/lib/format";
 import { PAYROLL_CASH_LOCK_NOTE, isPayrollCashRef } from "@/lib/payroll";
@@ -902,69 +900,34 @@ export function CashWorkspace() {
   }
 
   /**
-   * Gider (Masraf) kaydı — tek gider, tek kayıt:
-   * - Kasa / bankadan ödendiyse yalnızca `cash_movements` yazılır; başlık gider
+   * Gider (Masraf) kaydı — tek gider, tek kayıt (bkz. `expensePostPlan`):
+   * - Carisiz gider yalnızca `cash_movements` çıkışı yazar; başlık gider
    *   başlığıdır, böylece gider raporu tutarı bir kez sayar.
-   * - “Ödeme yapılmadı (cariye işle)” seçildiyse kasa satırı oluşmaz: tutar
-   *   tedarikçi bakiyesine (`supplier_balance_adjustments`, artırım) veya müşteri
-   *   cari borcuna (`payments`, hesapsız) işlenir. Açıklama
-   *   `Masraf (Başlık): açıklama` biçiminde saklanır; gider raporu bu metinden
-   *   başlığı çözer (bkz. `parseExpenseNote`).
-   * İki yol aynı anda çalışmaz; aksi halde aynı gider çift sayılırdı.
+   * - Cari seçilen gider cari ekstresine tahakkuk olarak işlenir: tedarikçide
+   *   `supplier_balance_adjustments` artırımı, müşteride hesapsız `payments`.
+   *   Açıklama `Masraf (Başlık): açıklama` biçiminde saklanır (bkz. `parseExpenseNote`).
+   * - Kasa / bankadan ödendiyse ayrıca mahsuplaşma yazılır (tedarikçide
+   *   `supplier_payments`, müşteride `post_finance_transfer`). Bu kayıtların
+   *   başlığı `Tedarikçi ödemesi` / `Virman` olduğu için gider sayılmaz;
+   *   gider raporu yalnızca tahakkuk kaydını toplar, aksi halde tutar çift sayılırdı.
    */
   async function saveExpense(amount: number) {
-    const category = resolveCategory(form);
     const kind = partyKind(form);
     const account = accountMap.get(form.account_id);
-    const partyName =
-      kind === "supplier"
-        ? (supplierMap.get(form.supplier_id) ?? "")
-        : kind === "customer"
-          ? (customerMap.get(form.customer_id) ?? "")
-          : "";
-    const description =
-      form.description.trim() || expenseAutoDescription(category, partyName || account?.name || "");
-    const createdAt = form.date ? new Date(form.date + "T12:00:00").toISOString() : undefined;
-
-    if (expenseSettlement(form) === "deferred" && kind !== "none") {
-      const note = expenseNote(category, description);
-      if (kind === "supplier") {
-        // Tedarikçi bakiyesini artıran denetimli kayıt; kasa hareketi oluşmaz.
-        const { error } = await supabase.from("supplier_balance_adjustments").insert({
-          supplier_id: form.supplier_id,
-          direction: "increase",
-          amount,
-          description: note,
-          ...(createdAt ? { created_at: createdAt } : {}),
-        });
-        if (error) throw new Error(error.message);
-      } else {
-        // `account_id: null` ⇒ kasa satırı oluşmaz; yalnızca müşteri cari borcu artar.
-        const { data, error } = await supabase
-          .from("payments")
-          .insert({
-            customer_id: form.customer_id,
-            sale_id: null,
-            account_id: null,
-            amount,
-            method: "transfer",
-            note,
-          })
-          .select("id")
-          .single();
-        if (error) throw new Error(error.message);
-        if (data) await setEntryDate("payment", data.id, form.date);
-      }
-      toast.success("Gider cariye işlendi; kasa / banka bakiyesi değişmedi");
-      return;
-    }
-
-    await postCashMovement(amount, category, description);
-    toast.success(
-      account?.kind === "cash"
-        ? "Gider kaydedildi; kasa bakiyesi güncellendi"
-        : "Gider kaydedildi; banka bakiyesi güncellendi",
-    );
+    const steps = expensePostPlan(form, {
+      accountName: account?.name ?? "",
+      customerName: kind === "customer" ? (customerMap.get(form.customer_id) ?? "") : "",
+      supplierName: kind === "supplier" ? (supplierMap.get(form.supplier_id) ?? "") : "",
+    });
+    const warnings = await runExpensePost(steps, {
+      amount,
+      accountId: form.account_id,
+      partyId: kind === "customer" ? form.customer_id : form.supplier_id,
+      date: form.date,
+      accountKind: account?.kind ?? null,
+    });
+    for (const warning of warnings) toast.error(warning);
+    toast.success(expensePostMessage(steps, account?.kind));
   }
 
   /** Yeni hareket: cari varsa cari kaydı, yoksa doğrudan kasa hareketi oluşur. */

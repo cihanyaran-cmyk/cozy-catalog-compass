@@ -27,7 +27,9 @@ Amaç: CA Mağaza Takip'i tek mağaza ön muhasebesinden **çok şirketli kurums
 - **Carili giderde** iki akış geçerlidir:
   1. **Vadeli (cariye işle):** yalnızca tahakkuk oluşur, cari borç artar, nakit defterine kayıt düşmez; ödeme sonradan cari tahsilat/ödeme hareketiyle yapılır.
   2. **Banka/Kasa ödemeli:** tahakkuk ile birlikte seçilen kasa veya banka hesabından tek işlemde nakit çıkışı yazılır.
-- Gider fişi düzenleme/silmede bakiye ve nakit hareketi birlikte düzeltilir; yarım kalmış kayıt oluşmaz.
+- Gider kaydı tek yol üzerinden yazılır: `src/lib/expense-post.ts` içindeki `expensePostPlan` + `runExpensePost` (Kasa & Finans ekranı `saveExpense` ve Masraf Raporu araç çubuğundaki **“+ Yeni Gider Ekle”** aynı planı kullanır). Sıra **önce tahakkuk, sonra mahsuplaşma**dır: tedarikçide `supplier_balance_adjustments` + `supplier_payments`, müşteride hesapsız `payments` + `post_finance_transfer(kasa → müşteri)`.
+- **Gider raporu her gideri tek kaynaktan sayar:** mahsuplaşma kayıtlarının başlığı `Tedarikçi ödemesi` / `Virman` (ve `ref_type` = `supplier_payment` / `virman*`) olduğu için gider sayılmaz; raporda yalnızca tahakkuk (carili gider) ya da doğrudan kasa çıkışı (carisiz gider) listelenir ve toplanır.
+- Gider fişi düzenleme/silmede bakiye ve nakit hareketi birlikte düzeltilir; yarım kalmış kayıt oluşmaz. Cari kayıt metinleri veritabanı kısıtına (3–500 karakter) uydurulur, tutarlar iki ondalığa yuvarlanır; tarih düzeltmesi başarısız olsa bile kayıt korunur ve kullanıcı uyarı görür.
 
 ### 1.4 Ortak ödemeleri ve şirket bazlı gizlilik
 - Ortaklara ait borç, alacak, kâr payı ve ödemeler **yalnızca yönetici** tarafından görülür.
@@ -46,6 +48,7 @@ Amaç: CA Mağaza Takip'i tek mağaza ön muhasebesinden **çok şirketli kurums
 
 - [x] **Ön Muhasebe Çekirdeği:** 3 sütunlu Kasa / Banka / Ekstre defteri (Giren | Çıkan | Yürüyen Bakiye + Devreden Bakiye + kronolojik sıra), Virman, Kasa/Banka Dekontu.
 - [x] **Carili & Peşin Gider (Masraf) Tahakkuk Sistemi** ve **İşletme Giderleri (Masraf) Raporu** (fiş bazlı düzenle/sil destekli).
+- [x] **Masraf Raporundan Hızlı Gider Girişi:** rapor araç çubuğundaki **“+ Yeni Gider Ekle”** düğmesi (yalnızca `accounting` rolü) kasa / banka çıkışını ve cari tahakkuk + mahsuplaşmayı tek akışta yazar; rapor toplamı gideri bir kez sayar.
 - [x] **Personel Takibi** (`/personel-takip`) ve **Yönetici Gizli Ortaklar** (`/ortaklar`) modülü.
 - [x] **Yönetici Bilanço & 2 Katmanlı Kâr/Zarar Kokpiti** (Gerçekleşen Kâr + Bekleyen Sipariş Kâr Projeksiyonu + Varlık/Borç Bilançosu) ve Dönem Satış/Alacak Özeti.
 - [x] **Tedarikçi Toplam Borç** ve **Müşteri Net Sipariş/Ödeme Fark** özetleri.
@@ -82,5 +85,8 @@ Amaç: CA Mağaza Takip'i tek mağaza ön muhasebesinden **çok şirketli kurums
 **Tarih:** 5 Aralık 2026
 
 - **Tamamlanan:** Ön muhasebe çekirdeği (kasa/banka/ekstre, virman, dekont), carili & peşin gider tahakkuku ve masraf raporu, personel takibi + yönetici gizli ortaklar, yönetici bilanço & 2 katmanlı kâr/zarar kokpiti, tedarikçi toplam borç / müşteri net fark özetleri.
-- **Açık doğrulama:** `sql/personel-ortak-takip.sql` betiğinin gerçek veritabanında (Supabase SQL Editor) çalıştırılıp oturumlu uçtan uca kontrol edilmesi.
+- **Bu oturumda tamamlanan:** Masraf Raporu araç çubuğuna **“+ Yeni Gider Ekle”** eklendi (`ExpenseEntryButton`). Gider yazımı tek yardımcıya taşındı: `src/lib/expense-post.ts` (`expensePostPlan` / `expensePostMessage` / `runExpensePost`); Kasa & Finans `saveExpense` de aynı planı kullanıyor. Carili giderde sıra tahakkuk → mahsuplaşma (tedarikçi `supplier_balance_adjustments` + `supplier_payments`; müşteri hesapsız `payments` + `post_finance_transfer`) ve mahsuplaşma başlıkları (`Tedarikçi ödemesi` / `Virman`) gider sayılmadığı için rapor toplamı çift saymıyor. Kısa/uzun açıklama 3–500 karaktere uyduruluyor, tutar iki ondalığa yuvarlanıyor, tarih düzeltmesi başarısız olsa da kayıt korunup uyarı gösteriliyor. Testler: `src/lib/expense-post.test.ts` (13 test) + `src/test/expense-report-page.test.tsx` (düğme görünürlüğü ve kilitli gider penceresi); toplam paket 301 test geçiyor, `tsc --noEmit` ve üretim derlemesi temiz.
+- **Mevcut aşama:** Proje **gerçek veri girişi ve saha testi** aşamasında — ürün, cari, kasa/banka ve belge kayıtları gerçek işletme verisiyle giriliyor; yeni modül açmadan önce mevcut ekranlar saha kullanımında doğrulanıyor, tespit edilen hata ve eksikler öncelikli düzeltiliyor.
+- **Doküman güncellemesi:** `AGENTS.md` içine **Doğrulama Kuralları** bölümü eklendi — küçük arayüz/tek dosya düzeltmelerinde tam `npm run build` yerine yalnızca ilgili birim testleri (`npx vitest run <dosya>`) ve `npx tsc --noEmit` çalıştırılır; tam derleme yalnızca büyük yeni modül geçişlerinde veya veritabanı/yönlendirme değişikliklerinde alınır.
+- **Açık doğrulama:** `sql/personel-ortak-takip.sql` betiğinin gerçek veritabanında (Supabase SQL Editor) çalıştırılıp oturumlu uçtan uca kontrol edilmesi; ayrıca yeni gider akışının gerçek oturumda `accounting` rolüyle (RLS: `supplier_balance_adjustments` insert `created_by = auth.uid()` varsayılanı, `supplier_payments` / `payments` / `cash_movements` insert politikaları ve `post_finance_transfer` yetkisi) uçtan uca denenmesi.
 - **Sıradaki adım:** **Aşama 2 — Çok Şirketli Grup & Üretim Ortaklıkları**. İlk iş kalemi `companies` yapısı (şirket adı, hisse oranı %, varsayılan şirket) ve mevcut tabloların `company_id` ile şirket bazına bağlanması; gizlilik RLS + rol korumasıyla kurulacak, şema değişikliği `sql/` klasörüne yazılacak.

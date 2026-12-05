@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, FileSpreadsheet, Printer, Receipt } from "lucide-react";
+import { ExpenseEntryButton } from "@/components/app/ExpenseEntryButton";
 import { ExpenseMovementActions } from "@/components/app/ExpenseMovementActions";
 import { MoneyTotals } from "@/components/app/MoneyTotals";
 import { Button } from "@/components/ui/button";
@@ -411,6 +412,7 @@ export function ExpenseReport({ embedded = false }: { embedded?: boolean } = {})
             <Printer className="h-4 w-4" />
             Yazdır
           </Button>
+          {canManageExpenses && <ExpenseEntryButton />}
         </div>
       </div>
 
@@ -530,9 +532,10 @@ export function ExpenseReport({ embedded = false }: { embedded?: boolean } = {})
               Seçili dönemdeki gerçek işletme gideri fişleri. Düzenleme ve silme, Kasa &amp; Finans
               ekranındaki akışla aynıdır: hesap bakiyesi otomatik düzeltilir, silinen fiş
               arşivlenir. Personel ve ortak bordro satırları buradan değiştirilemez; düzeltme
-              /personel-takip veya /ortaklar ekranından yapılır. Hesabı “Cariye işlendi” görünen
-              giderler ödeme yapılmadan cariye işlenmiştir (kasa / banka bakiyesi etkilenmez) ve
-              cari ekranından düzeltilir.
+              /personel-takip veya /ortaklar ekranından yapılır. Hesabı “Cari kaydı” görünen
+              giderler cari ekstresine işlenmiştir: kasa / bankadan ödendiyse ödeme kaydı cari
+              ekranında ayrıca oluşur, gider raporunda yalnızca tahakkuk sayılır ve düzeltme cari
+              ekranından yapılır.
             </p>
           </div>
         </div>
@@ -564,7 +567,7 @@ export function ExpenseReport({ embedded = false }: { embedded?: boolean } = {})
                     {row.source === "deferred" ? (
                       <span
                         className="text-xs text-muted-foreground"
-                        title="Bu gider kasa / banka hareketi oluşturmadı: tutar cariye işlendi. Düzeltme cari ekranından yapılır."
+                        title="Bu gider cari ekstresine işlendi; kasa / bankadan ödendiyse ödeme kaydı cari ekranında ayrıca oluşur. Düzeltme cari ekranından yapılır."
                       >
                         Cari kaydı
                       </span>

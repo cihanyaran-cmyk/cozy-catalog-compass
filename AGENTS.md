@@ -77,3 +77,7 @@ Bu kurallar on binlerce sipariş, cari ve kasa hareketiyle çalışacak şekilde
 - **Gereksiz Veri Çekmeme:** Tablolarda sadece ekranda gösterilen sütunları sorgula (`select("id,name,balance")`, `select("*")` değil); ağır raporları ve toplam hesaplarını her sayfa açılışında değil, kullanıcı "Raporu Getir" dediğinde veya ilgili sekmeye tıkladığında çalıştır. Toplam için birden çok sayfa okumak gerekiyorsa paylaşılan `readAllRows` yardımcısını kullan ve bu okumayı yalnızca talep üzerine tetikle — gereksiz okuma kotayı ve açılış süresini tüketir.
 
 Kapsam notu: Bu kurallar okuma (SELECT) tarafını bağlar. Stok, bakiye ve belge işlemleri mevcut role-checked veritabanı fonksiyonlarından geçmeye devam eder; sayfalama hiçbir toplamı, bakiyeyi veya işlem sonucunu değiştirmez.
+
+## Doğrulama Kuralları
+
+- Küçük arayüz ve tek dosya düzeltmelerinde tüm projeyi derlemek (`npm run build`) yerine yalnızca ilgili birim testlerini (`npx vitest run <dosya>`) ve `npx tsc --noEmit` çalıştır; tam `npm run build` yalnızca büyük yeni modül geçişlerinde veya veritabanı/yönlendirme değişikliklerinde çalıştırılır.

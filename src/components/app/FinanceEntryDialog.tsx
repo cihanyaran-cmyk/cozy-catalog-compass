@@ -693,7 +693,7 @@ export function FinanceEntryDialog({
               Carisiz giderlerde banka havalesi yapılamaz, yalnızca Kasa seçilebilir.
               {partyType !== "none" && settlement === "deferred"
                 ? " “Ödeme yapılmadı (cariye işle)” seçildiğinde kasa / banka bakiyesi değişmez; gider tutarı seçilen cariye borç olarak işlenir."
-                : " Cari seçildiğinde gider tutarı seçilen kasa / banka hesabından düşülür."}
+                : " Cari seçildiğinde gider tutarı seçilen kasa / banka hesabından düşülür ve cari ekstresine tahakkuk + ödeme olarak işlenir; gider raporunda bir kez sayılır."}
             </p>
           )}
           {hint}

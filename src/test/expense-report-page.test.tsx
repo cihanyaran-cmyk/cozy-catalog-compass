@@ -257,6 +257,38 @@ describe("işletme gideri raporu sınır durumları", () => {
   });
 });
 
+describe("gider raporundan yeni gider ekleme", () => {
+  it("muhasebe kullanıcısına araç çubuğunda '+ Yeni Gider Ekle' düğmesi verir", async () => {
+    renderReport();
+
+    expect(await screen.findByRole("button", { name: /Yeni Gider Ekle/ })).toBeInTheDocument();
+  });
+
+  it("düğme gider penceresini açar; kayıt yolu kasa ekranıyla aynıdır", async () => {
+    renderReport();
+
+    fireEvent.click(await screen.findByRole("button", { name: /Yeni Gider Ekle/ }));
+
+    // Pencere yalnızca gider modunda açılır (gelir / virman seçenekleri yok).
+    expect(await screen.findByRole("button", { name: "Gideri Kaydet" })).toBeInTheDocument();
+    expect(screen.getByLabelText(/Tutar/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Başlık / Kategori")).toBeInTheDocument();
+    const modeTrigger = screen.getByLabelText("İşlem Türü");
+    expect(modeTrigger).toBeDisabled();
+    expect(modeTrigger).toHaveTextContent("Gider (Masraf)");
+  });
+
+  it("muhasebe yetkisi olmayan kullanıcıya gider ekleme düğmesini göstermez", async () => {
+    store.roles = [];
+
+    renderReport();
+
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: /Yeni Gider Ekle/ })).toBeNull(),
+    );
+  });
+});
+
 describe("cariye işlenen (ödemesiz) giderler", () => {
   /** Müşteri `payments` satırı; not biçimi `Masraf (Başlık): açıklama`. */
   const customerExpense = (over: Record<string, unknown> = {}) => ({
