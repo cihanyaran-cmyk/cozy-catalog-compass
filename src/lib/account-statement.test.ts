@@ -60,7 +60,7 @@ describe("hesap ekstresi", () => {
     });
 
     expect(statement.rows.map((row) => row.title)).toEqual([
-      "Tahsilat",
+      "Müşteri tahsilatı",
       "Bankaya Para Yatırma (Ziraat Bankası)",
     ]);
     expect(statement.rows[1]?.description).toBe("Kasadan bankaya");
@@ -368,10 +368,56 @@ describe("hesap ekstresi", () => {
     expect(reversed.map((row) => row.run)).toEqual([500, 600, 1000]);
     expect(reversed[0]?.run).toBe(statement.closing);
     // Excel / yazdırma için kronolojik sıra ayrıca üretilir.
-    expect(sortStatementRows(statement.rows, "asc").map((row) => row.id)).toEqual([
-      "a",
-      "b",
-      "c",
+    expect(sortStatementRows(statement.rows, "asc").map((row) => row.id)).toEqual(["a", "b", "c"]);
+  });
+
+  it("cari hareketlerinin başlık ve açıklamasını standart ada çevirir", () => {
+    const statement = buildAccountStatement({
+      accountId: "kasa",
+      accounts,
+      names,
+      movements: [
+        {
+          id: "eski-tahsilat",
+          account_id: "kasa",
+          direction: "in",
+          amount: 1000,
+          category: "Tahsilat",
+          description: "Tahsilat — Ali Veli",
+          created_at: "2026-03-01T09:00:00+03:00",
+        },
+        {
+          id: "tedarikci-odemesi",
+          account_id: "kasa",
+          direction: "out",
+          amount: 400,
+          category: "Tedarikçi ödemesi",
+          description: "Ödeme — Öz Ahşap",
+          created_at: "2026-03-01T10:00:00+03:00",
+        },
+        {
+          id: "kira",
+          account_id: "kasa",
+          direction: "out",
+          amount: 600,
+          category: "Kira",
+          description: "Ödeme — Ocak kirası",
+          created_at: "2026-03-01T11:00:00+03:00",
+        },
+      ],
+      currentBalance: 0,
+    });
+
+    expect(statement.rows.map((row) => row.title)).toEqual([
+      "Müşteri tahsilatı",
+      "Tedarikçi ödemesi",
+      "Kira",
+    ]);
+    // Tahsilat / ödeme açıklamaları standart ada çevrilir; gider metni olduğu gibi kalır.
+    expect(statement.rows.map((row) => row.description)).toEqual([
+      "Müşteri tahsilatı — Ali Veli",
+      "Tedarikçi ödemesi — Öz Ahşap",
+      "Ödeme — Ocak kirası",
     ]);
   });
 });

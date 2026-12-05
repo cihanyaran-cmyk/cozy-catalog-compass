@@ -11,6 +11,7 @@ import {
   NO_PARTY,
   SUPPLIER_PAYMENT_CATEGORY,
   hasParty,
+  paymentAutoDescription,
   type FinanceEntryValues,
 } from "@/lib/finance-entry";
 import {
@@ -99,6 +100,14 @@ export function PaymentEditButton({
 
   const category = kind === "customer" ? COLLECTION_CATEGORY : SUPPLIER_PAYMENT_CATEGORY;
 
+  /** Seçili carinin adı: boş açıklamada standart metin (`Müşteri tahsilatı — X`) yazılır. */
+  function partyLabel() {
+    if (kind === "customer") {
+      return (customers.data ?? []).find((c) => c.id === form.customer_id)?.full_name ?? "";
+    }
+    return (suppliers.data ?? []).find((s) => s.id === form.supplier_id)?.name ?? "";
+  }
+
   async function openModal() {
     const base: PaymentEditSources = { kind, amount, createdAt };
     setForm(paymentEditValues(base));
@@ -184,7 +193,7 @@ export function PaymentEditButton({
           account_id: form.account_id,
           amount: next,
           method: paymentRepostMethod(accountKind, origin.method),
-          note: form.description.trim() || null,
+          note,
         })
         .select("id")
         .single();
@@ -200,7 +209,7 @@ export function PaymentEditButton({
         supplier_id: supplierId,
         account_id: form.account_id,
         amount: next,
-        note: form.description.trim() || null,
+        note,
       })
       .select("id")
       .single();
@@ -225,7 +234,8 @@ export function PaymentEditButton({
     }
     setBusy(true);
     try {
-      const note = form.description.trim() || category;
+      const note =
+        form.description.trim() || paymentAutoDescription(category, partyLabel()) || category;
       const accountChanged = Boolean(origin.accountId) && form.account_id !== origin.accountId;
       const partyChanged =
         kind === "customer"

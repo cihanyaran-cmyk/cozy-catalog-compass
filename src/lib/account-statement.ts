@@ -6,6 +6,9 @@
 import { inDayRange } from "./customer-collections";
 import {
   cleanEntryDescription,
+  isPaymentCategory,
+  paymentCategoryLabel,
+  paymentDescriptionLabel,
   transferCounterpart,
   transferRowTitle,
   uuidFromText,
@@ -165,7 +168,8 @@ export function buildAccountStatement({
           otherKind,
           otherName: other ? names.get(other.kind + ":" + other.id) : "",
         })
-      : (movement.category ?? "") || (movement.direction === "in" ? "Giriş" : "Çıkış");
+      : paymentCategoryLabel(movement.category) ||
+        (movement.direction === "in" ? "Giriş" : "Çıkış");
     const counterpart = other ? (names.get(other.kind + ":" + other.id) ?? "") : "";
     const amount = Number(movement.amount ?? 0);
     if (movement.direction === "in") totalIn = money(totalIn + amount);
@@ -177,7 +181,9 @@ export function buildAccountStatement({
       counterpart,
       description: transfer
         ? cleanEntryDescription(movement.description)
-        : String(movement.description ?? "").trim(),
+        : isPaymentCategory(movement.category)
+          ? paymentDescriptionLabel(String(movement.description ?? "").trim())
+          : String(movement.description ?? "").trim(),
       inAmount: movement.direction === "in" ? amount : 0,
       outAmount: movement.direction === "out" ? amount : 0,
       run: running,

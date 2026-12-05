@@ -54,6 +54,13 @@ export type FinanceEntryValues = {
 
 /** Müşteri tahsilatının başlığı — `payment_to_cash` trigger'ı da bu başlığı yazar. */
 export const COLLECTION_CATEGORY = "Tahsilat";
+/**
+ * Tahsilatın ekranlarda gösterilen standart adı: tedarikçi ödemesiyle simetrik
+ * (`Müşteri tahsilatı` ↔ `Tedarikçi ödemesi`). Veritabanı eski adı (`Tahsilat`)
+ * yazmaya devam eder; gösterim, arama ve otomatik açıklama bu adı kullanır
+ * (bkz. `paymentCategoryLabel`, `paymentAutoDescription`).
+ */
+export const COLLECTION_CATEGORY_LABEL = "Müşteri tahsilatı";
 /** Tedarikçiye yapılan ödemenin başlığı — `apply_supplier_payment` trigger'ı da bu başlığı yazar. */
 export const SUPPLIER_PAYMENT_CATEGORY = "Tedarikçi ödemesi";
 /** Müşteriye yapılan iadenin başlığı — kasa çıkışı ve cari alacak kaydı birlikte oluşur. */
@@ -178,6 +185,116 @@ export function withPartyKind(
     supplier_id: kind === "supplier" ? id : NO_PARTY,
   };
   return { ...next, category: resolveCategory(next) };
+}
+
+/** Müşteri tahsilatı başlığı mı? Eski kayıtların `Tahsilat` başlığı da tahsilat sayılır. */
+export function isCollectionCategory(category: string | null | undefined): boolean {
+  const text = String(category ?? "").trim();
+  return text === COLLECTION_CATEGORY || text === COLLECTION_CATEGORY_LABEL;
+}
+
+/**
+ * Başlığın ekranda gösterilen adı. Eski kayıtların `Tahsilat` başlığı standart
+ * `Müşteri tahsilatı` adına çevrilir; diğer başlıklar olduğu gibi kalır.
+ */
+export function paymentCategoryLabel(category: string | null | undefined): string {
+  const text = String(category ?? "").trim();
+  return isCollectionCategory(text) ? COLLECTION_CATEGORY_LABEL : text;
+}
+
+/** Cari tahsilatı / tedarikçi ödemesi başlığı mı? Otomatik açıklama yalnızca bunlarda yazılır. */
+export function isPaymentCategory(category: string | null | undefined): boolean {
+  const label = paymentCategoryLabel(category);
+  return label === COLLECTION_CATEGORY_LABEL || label === SUPPLIER_PAYMENT_CATEGORY;
+}
+
+/**
+ * Cari hareketinin otomatik açıklaması: `Müşteri tahsilatı — ABC Mobilya`,
+ * `Tedarikçi ödemesi — Öz Ahşap`. Cari adı yoksa yalnızca başlık yazılır; cari
+ * hareketi olmayan başlıklarda boş metin döner (açıklama kullanıcıya bırakılır).
+ */
+export function paymentAutoDescription(
+  category: string | null | undefined,
+  name?: string | null,
+): string {
+  if (!isPaymentCategory(category)) return "";
+  const title = paymentCategoryLabel(category);
+  const label = String(name ?? "").trim();
+  return label ? title + " — " + label : title;
+}
+
+/** Otomatik üretilmiş açıklamanın ön eki: standart adlar ve eski trigger metinleri. */
+const PAYMENT_DESCRIPTION_PREFIX_RE =
+  /^(müşteri\s+tahsilatı|tedarikçi\s+ödemesi|tahsilat|ödeme)\s*(?:[—–-]\s*|$)/iu;
+
+/**
+ * Açıklamayı standart ada çevirir: eski kayıtların `Tahsilat — Ali` metni
+ * `Müşteri tahsilatı — Ali`, `Ödeme — Öz Ahşap` metni `Tedarikçi ödemesi — Öz
+ * Ahşap` olur. Kullanıcının serbest açıklaması (`Elden tahsilat`, `Ocak kirası`,
+ * `Tahsilat KART 6 TAKSİT`) olduğu gibi kalır.
+ */
+export function paymentDescriptionLabel(raw: string | null | undefined): string {
+  const text = String(raw ?? "").trim();
+  if (!text) return "";
+  const match = text.match(PAYMENT_DESCRIPTION_PREFIX_RE);
+  if (!match) return text;
+  const title = String(match[1] ?? "")
+    .toLocaleLowerCase("tr-TR")
+    .includes("ödeme")
+    ? SUPPLIER_PAYMENT_CATEGORY
+    : COLLECTION_CATEGORY_LABEL;
+  const detail = text.slice(match[0].length).trim();
+  return detail ? title + " — " + detail : title;
+}
+
+/** Cari adı çözümleyici: `("customer" | "supplier", id) => ad`. */
+export type PaymentPartyNames = (kind: "customer" | "supplier", id: string) => string;
+
+/** Form değerlerinin standart otomatik açıklaması (cari bağlantısına göre). */
+function autoPaymentDescription(values: FinanceEntryValues, names: PaymentPartyNames): string {
+  const category = resolveCategory(values);
+  if (isCollectionCategory(category)) {
+    return paymentAutoDescription(category, names("customer", values.customer_id));
+  }
+  if (category === SUPPLIER_PAYMENT_CATEGORY) {
+    return paymentAutoDescription(category, names("supplier", values.supplier_id));
+  }
+  return "";
+}
+
+/** Başlığın kendisiyle aynı, detay taşımayan açıklama (trigger'ın eski yazımı). */
+function isBarePaymentLabel(text: string): boolean {
+  return (
+    text === COLLECTION_CATEGORY ||
+    text === COLLECTION_CATEGORY_LABEL ||
+    text === SUPPLIER_PAYMENT_CATEGORY
+  );
+}
+
+/**
+ * Cari / mod değişiminde açıklama alanının yeni hâli.
+ *
+ * Alan boşsa ya da hâlâ **önceki otomatik metni** taşıyorsa standart metin
+ * yeniden yazılır (`Müşteri tahsilatı — Yeni Cari`); eski kayıtların
+ * `Tahsilat — Eski Cari` metni de otomatik metin sayıldığı için yenilenir.
+ * Kullanıcının elle yazdığı açıklama korunur. Cari hareketi olmayan başlıkta
+ * (gider, virman, dekont) otomatik metin temizlenir.
+ */
+export function withPaymentDescription(
+  next: FinanceEntryValues,
+  previous: FinanceEntryValues,
+  names: PaymentPartyNames = () => "",
+): FinanceEntryValues {
+  const current = next.description.trim();
+  const previousAuto = autoPaymentDescription(previous, names).trim();
+  // Eski trigger metinleri (`Tahsilat — Ali`, yalnız `Tahsilat`) da otomatik sayılır.
+  const stillAuto =
+    !current ||
+    isBarePaymentLabel(current) ||
+    current === previousAuto ||
+    paymentDescriptionLabel(current) === paymentDescriptionLabel(previousAuto);
+  if (!stillAuto) return next;
+  return { ...next, description: autoPaymentDescription(next, names) };
 }
 
 /**

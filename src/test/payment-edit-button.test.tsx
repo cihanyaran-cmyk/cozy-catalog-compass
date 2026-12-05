@@ -113,7 +113,9 @@ vi.mock("@/lib/auth", () => ({
 
 const renderButton = () =>
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
       <PaymentEditButton
         kind="customer"
         id="pay-1"
@@ -174,9 +176,9 @@ describe("tahsilatı düzenle penceresi", () => {
     expect(within(dialog).getByRole("combobox", { name: "Müşteri" })).toHaveTextContent(
       "ABC Mobilya",
     );
-    // Başlık cari kaydından çözülür: pencere her açılışta “Tahsilat” yazar.
+    // Başlık cari kaydından çözülür: pencere her açılışta “Müşteri tahsilatı” yazar.
     expect(within(dialog).getByRole("combobox", { name: "Başlık / Kategori" })).toHaveTextContent(
-      "Tahsilat",
+      "Müşteri tahsilatı",
     );
     expect(within(dialog).getByRole("button", { name: "Güncelle" })).toBeInTheDocument();
   });
@@ -202,6 +204,32 @@ describe("tahsilatı düzenle penceresi", () => {
       },
     });
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("eski Tahsilat açıklamasını standart ada çevirerek gösterir ve kaydeder", async () => {
+    store.payment = {
+      customer_id: "cus-1",
+      account_id: "acc-bank",
+      amount: 2500,
+      method: "transfer",
+      note: "Tahsilat — Merkez Bank",
+      created_at: "2026-02-10T08:30:00.000Z",
+      sale_id: null,
+    };
+
+    const dialog = await openDialog();
+    expect(within(dialog).getByLabelText("Açıklama")).toHaveValue(
+      "Müşteri tahsilatı — Merkez Bank",
+    );
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Güncelle" }));
+
+    await waitFor(() => expect(store.rpcs).toHaveLength(1));
+    expect(store.rpcs[0]?.args).toMatchObject({
+      _id: "move-1",
+      _category: "Tahsilat",
+      _description: "Müşteri tahsilatı — Merkez Bank",
+    });
   });
 
   it("gün değişirse tarihi revise_payment ile taşır", async () => {

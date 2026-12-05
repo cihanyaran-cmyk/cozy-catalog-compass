@@ -13,6 +13,7 @@ import {
   CUSTOMER_REFUND_CATEGORY,
   NO_PARTY,
   expenseEntryError,
+  paymentAutoDescription,
   resolveCategory,
   type FinanceEntryValues,
 } from "@/lib/finance-entry";
@@ -23,10 +24,12 @@ import { todayISO } from "@/lib/finance";
  *
  * Varsayılan işlem **Giriş / Tahsilat** ve başlık **Tahsilat**'tır; cari
  * (`customer_id`) kilitli olduğu için kayıt her zaman bu müşteriye bağlı kalır.
- * Gider (Masraf) moduna geçildiğinde de cari korunur: tutar hem cari ekstresine
- * tahakkuk hem kasa / banka çıkışı olarak işlenir (bkz. `expensePostPlan`).
+ * Açıklama standart metinle açılır (`Müşteri tahsilatı — Ali Veli`); kullanıcı
+ * yazarsa kendi metni kaydedilir. Gider (Masraf) moduna geçildiğinde de cari
+ * korunur: tutar hem cari ekstresine tahakkuk hem kasa / banka çıkışı olarak
+ * işlenir (bkz. `expensePostPlan`).
  */
-const emptyEntry = (customerId: string): FinanceEntryValues => {
+const emptyEntry = (customerId: string, customerName: string): FinanceEntryValues => {
   const base: FinanceEntryValues = {
     mode: "in",
     account_id: "",
@@ -48,7 +51,8 @@ const emptyEntry = (customerId: string): FinanceEntryValues => {
     description: "",
     date: todayISO(),
   };
-  return { ...base, category: resolveCategory(base) };
+  const category = resolveCategory(base);
+  return { ...base, category, description: paymentAutoDescription(category, customerName) };
 };
 
 /**
@@ -79,7 +83,7 @@ export function CustomerFinanceEntryButton({
   const canCollect = canWrite || hasRole("sales");
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState<FinanceEntryValues>(() => emptyEntry(customerId));
+  const [form, setForm] = useState<FinanceEntryValues>(() => emptyEntry(customerId, customerName));
 
   const accounts = useQuery({
     queryKey: ["cash_accounts"],
@@ -126,10 +130,9 @@ export function CustomerFinanceEntryButton({
   })();
 
   function start() {
-    setForm(emptyEntry(customerId));
+    setForm(emptyEntry(customerId, customerName));
     setOpen(true);
   }
-
 
   /** Giriş / Tahsilat: kasa satırını `payment_to_cash` trigger'ı yazar. */
   async function saveCollection(amount: number) {
@@ -142,7 +145,7 @@ export function CustomerFinanceEntryButton({
         account_id: form.account_id,
         amount,
         method: account?.kind === "cash" ? "cash" : "transfer",
-        note: form.description.trim() || null,
+        note: form.description.trim() || paymentAutoDescription(COLLECTION_CATEGORY, customerName),
       })
       .select("id")
       .single();

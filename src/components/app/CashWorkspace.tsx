@@ -44,6 +44,7 @@ import {
 } from "@/lib/cash-workspace";
 import {
   COLLECTION_CATEGORY,
+  COLLECTION_CATEGORY_LABEL,
   CUSTOMER_REFUND_CATEGORY,
   FALLBACK_CATEGORY,
   NO_PARTY,
@@ -52,10 +53,15 @@ import {
   cleanEntryDescription,
   expenseEntryError,
   hasParty,
+  isCollectionCategory,
   isDekontMode,
   isExpenseMode,
   isNoteMode,
+  isPaymentCategory,
   partyKind,
+  paymentAutoDescription,
+  paymentCategoryLabel,
+  paymentDescriptionLabel,
   resolveCategory,
   transferCounterpart,
   transferRowTitle,
@@ -329,6 +335,19 @@ export function CashWorkspace() {
 
   const cleanMoveDesc = (raw: string | null) => cleanEntryDescription(raw);
 
+  /**
+   * Formdaki cari hareketinin standart otomatik açıklaması
+   * (`Müşteri tahsilatı — ABC Mobilya` / `Tedarikçi ödemesi — Öz Ahşap`);
+   * cari hareketi olmayan başlıklarda boş döner.
+   */
+  const autoNoteFor = (category: string) =>
+    paymentAutoDescription(
+      category,
+      isCollectionCategory(category)
+        ? (customerMap.get(form.customer_id) ?? "")
+        : (supplierMap.get(form.supplier_id) ?? ""),
+    );
+
   const selectedAccounts = (accounts.data ?? []).filter(
     (a) => section === "in" || section === "out" || movementMatches(section, a.kind, "in"),
   );
@@ -349,7 +368,7 @@ export function CashWorkspace() {
         transferLabelFor(m),
         transferCounterpartName(m),
         cleanMoveDesc(m.description),
-        m.category,
+        paymentCategoryLabel(m.category),
         m.document_no || "",
         m.amount,
       ]
@@ -385,14 +404,21 @@ export function CashWorkspace() {
   const balanceTone = (value: number | undefined) =>
     "whitespace-nowrap text-right tabular-nums " +
     ((value ?? 0) < 0 ? "font-semibold text-destructive" : "font-medium");
-  /** Tablo, CSV ve yazdırma çıktısında aynı başlık / açıklama metni kullanılır. */
+  /**
+   * Tablo, CSV ve yazdırma çıktısında aynı başlık / açıklama metni kullanılır.
+   * Eski kayıtların `Tahsilat` başlığı standart `Müşteri tahsilatı` adıyla gösterilir.
+   */
   const lineTitle = (m: Movement) =>
-    [transferLabelFor(m) || moveKindLabel(m), m.category ?? ""].filter(Boolean).join(" · ");
+    [transferLabelFor(m) || moveKindLabel(m), paymentCategoryLabel(m.category)]
+      .filter(Boolean)
+      .join(" · ");
   const lineNote = (m: Movement) => {
     const label = transferLabelFor(m);
     const other = transferCounterpartName(m);
-    const note = cleanMoveDesc(m.description);
-    if (!label) return note || m.category || "";
+    const cleaned = cleanMoveDesc(m.description);
+    // Cari hareketinde açıklama da standart ada çevrilir (`Müşteri tahsilatı — X`).
+    const note = isPaymentCategory(m.category) ? paymentDescriptionLabel(cleaned) : cleaned;
+    if (!label) return note || paymentCategoryLabel(m.category) || "";
     return [other && !label.includes(other) ? "Karşı hesap: " + other : "", note]
       .filter(Boolean)
       .join(" · ");
@@ -673,8 +699,10 @@ export function CashWorkspace() {
       supplier_id: dekont ? NO_PARTY : (m.supplier_id ?? NO_PARTY),
       amount: String(m.amount),
       description: linkedPayment
-        ? (linkedPayment.note ?? "")
-        : cleanEntryDescription(m.description),
+        ? paymentDescriptionLabel(linkedPayment.note ?? "")
+        : isPaymentCategory(m.category)
+          ? paymentDescriptionLabel(cleanEntryDescription(m.description))
+          : cleanEntryDescription(m.description),
       due_date: m.due_date ?? "",
       document_no: m.document_no ?? "",
     };
@@ -727,7 +755,9 @@ export function CashWorkspace() {
         account_id: form.account_id || null,
         amount,
         method: accountKind === "cash" ? "cash" : "transfer",
-        note: form.description.trim() || null,
+        note:
+          form.description.trim() ||
+          paymentAutoDescription(COLLECTION_CATEGORY, customerMap.get(customerId) ?? ""),
       })
       .select("id")
       .single();
@@ -743,7 +773,9 @@ export function CashWorkspace() {
         supplier_id: supplierId,
         account_id: form.account_id,
         amount,
-        note: form.description.trim() || null,
+        note:
+          form.description.trim() ||
+          paymentAutoDescription(SUPPLIER_PAYMENT_CATEGORY, supplierMap.get(supplierId) ?? ""),
       })
       .select("id")
       .single();
@@ -951,7 +983,9 @@ export function CashWorkspace() {
       : undefined;
     if (form.direction === "in" && customer) {
       await postCollection(customer.id, null, amount);
-      toast.success("Tahsilat kaydedildi; başlık Tahsilat, cari ve kasa güncellendi");
+      toast.success(
+        "Tahsilat kaydedildi; başlık " + COLLECTION_CATEGORY_LABEL + ", cari ve kasa güncellendi",
+      );
       return;
     }
     if (form.direction === "out" && customer) {
@@ -978,7 +1012,8 @@ export function CashWorkspace() {
     // Savunma katmanı: kilitli satır düzenleme akışına hiç girmemeli.
     if (isPayrollCashRef(m.ref_type)) throw new Error(PAYROLL_CASH_LOCK_NOTE);
     const category = resolveCategory(form);
-    const note = form.description.trim() || category;
+    // Cari hareketinde açıklama boş bırakılırsa standart metin yazılır.
+    const note = form.description.trim() || autoNoteFor(category) || category;
     const refType = m.ref_type ?? "";
 
     const linkedId = m.ref_id ?? "";

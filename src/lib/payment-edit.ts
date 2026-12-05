@@ -24,6 +24,7 @@ import {
   SUPPLIER_PAYMENT_CATEGORY,
   cleanEntryDescription,
   hasParty,
+  paymentDescriptionLabel,
   resolveCategory,
   type FinanceEntryValues,
 } from "./finance-entry";
@@ -175,7 +176,9 @@ export function paymentEditValues(sources: PaymentEditSources): FinanceEntryValu
     direction: kind === "customer" ? "in" : "out",
     category: kind === "customer" ? COLLECTION_CATEGORY : SUPPLIER_PAYMENT_CATEGORY,
     amount: amount > 0 ? String(amount) : "",
-    description: cleanEntryDescription(payment?.note ?? sources.movement?.description ?? ""),
+    description: paymentDescriptionLabel(
+      cleanEntryDescription(payment?.note ?? sources.movement?.description ?? ""),
+    ),
     customer_id: customerId || NO_PARTY,
     supplier_id: supplierId || NO_PARTY,
     out_party_kind: kind === "customer" ? "customer" : "supplier",

@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { DEKONT_CATEGORIES, DEKONT_FALLBACK_CATEGORY, DEKONT_KIND_CATEGORIES, dekontCategoryOf } from "./dekont";
+import {
+  DEKONT_CATEGORIES,
+  DEKONT_FALLBACK_CATEGORY,
+  DEKONT_KIND_CATEGORIES,
+  dekontCategoryOf,
+} from "./dekont";
 import {
   COLLECTION_CATEGORY,
+  COLLECTION_CATEGORY_LABEL,
   CUSTOMER_REFUND_CATEGORY,
   EXPENSE_NOTE_PREFIX,
   FALLBACK_CATEGORY,
@@ -25,19 +31,26 @@ import {
   hasDirectionChoice,
   hasParty,
   isCashFlowMode,
+  isCollectionCategory,
   isDekontMode,
   isExpenseMode,
+  isPaymentCategory,
   modeDirection,
   modeSwitchValues,
   normalizeEndpointKind,
   parseExpenseNote,
   partyKind,
+  paymentAutoDescription,
+  paymentCategoryLabel,
+  paymentDescriptionLabel,
   resolveCategory,
   transferCounterpart,
   transferRowTitle,
   uuidFromText,
   withPartyKind,
+  withPaymentDescription,
   type FinanceEntryValues,
+  type PaymentPartyNames,
 } from "./finance-entry";
 
 const base = {
@@ -657,3 +670,119 @@ describe("mod değişimi", () => {
   });
 });
 
+/** Test cari adı çözümleyici (`withPaymentDescription` için). */
+const partyNames: PaymentPartyNames = (kind, id) =>
+  kind === "customer"
+    ? (({ "c-1": "ABC Mobilya", "c-2": "Yeni Cari" } as Record<string, string>)[id] ?? "")
+    : (({ "s-1": "Öz Ahşap" } as Record<string, string>)[id] ?? "");
+
+/**
+ * Müşteri tahsilatı ve tedarikçi ödemesi metinleri simetriktir: başlık ekranda
+ * `Müşteri tahsilatı` / `Tedarikçi ödemesi`, boş açıklama
+ * `Müşteri tahsilatı — ABC Mobilya` biçiminde yazılır. Eski kayıtların `Tahsilat`
+ * başlığı ve `Tahsilat — X` açıklaması okunurken standart ada çevrilir; serbest
+ * kullanıcı metinleri olduğu gibi kalır.
+ */
+describe("cari hareketi başlık ve açıklama standardı", () => {
+  it("eski Tahsilat başlığı ekranda Müşteri tahsilatı olarak gösterilir", () => {
+    expect(COLLECTION_CATEGORY_LABEL).toBe("Müşteri tahsilatı");
+    expect(paymentCategoryLabel(COLLECTION_CATEGORY)).toBe(COLLECTION_CATEGORY_LABEL);
+    expect(paymentCategoryLabel(COLLECTION_CATEGORY_LABEL)).toBe(COLLECTION_CATEGORY_LABEL);
+    expect(paymentCategoryLabel(SUPPLIER_PAYMENT_CATEGORY)).toBe(SUPPLIER_PAYMENT_CATEGORY);
+    expect(paymentCategoryLabel("Kira")).toBe("Kira");
+    expect(paymentCategoryLabel(null)).toBe("");
+  });
+
+  it("tahsilat başlığını iki yazımıyla da tanır", () => {
+    expect(isCollectionCategory(COLLECTION_CATEGORY)).toBe(true);
+    expect(isCollectionCategory(COLLECTION_CATEGORY_LABEL)).toBe(true);
+    expect(isCollectionCategory(SUPPLIER_PAYMENT_CATEGORY)).toBe(false);
+    expect(isCollectionCategory("")).toBe(false);
+  });
+
+  it("otomatik açıklama yalnızca cari hareketi başlıklarında yazılır", () => {
+    expect(isPaymentCategory(COLLECTION_CATEGORY)).toBe(true);
+    expect(isPaymentCategory(SUPPLIER_PAYMENT_CATEGORY)).toBe(true);
+    expect(isPaymentCategory("Kira")).toBe(false);
+    expect(isPaymentCategory(TRANSFER_CATEGORY)).toBe(false);
+    expect(isPaymentCategory(null)).toBe(false);
+  });
+
+  it("başlık ve cari adından standart açıklama üretir", () => {
+    expect(paymentAutoDescription(COLLECTION_CATEGORY, "ABC Mobilya")).toBe(
+      "Müşteri tahsilatı — ABC Mobilya",
+    );
+    expect(paymentAutoDescription(SUPPLIER_PAYMENT_CATEGORY, "Öz Ahşap")).toBe(
+      "Tedarikçi ödemesi — Öz Ahşap",
+    );
+    // Cari adı yoksa yalnızca başlık yazılır.
+    expect(paymentAutoDescription(COLLECTION_CATEGORY, "  ")).toBe("Müşteri tahsilatı");
+    expect(paymentAutoDescription("Kira", "ABC Ltd.")).toBe("");
+  });
+
+  it("eski Tahsilat / Ödeme açıklamalarını standart ada çevirir", () => {
+    expect(paymentDescriptionLabel("Tahsilat — Ali Veli")).toBe("Müşteri tahsilatı — Ali Veli");
+    expect(paymentDescriptionLabel("Ödeme — Öz Ahşap")).toBe("Tedarikçi ödemesi — Öz Ahşap");
+    expect(paymentDescriptionLabel("Tahsilat")).toBe("Müşteri tahsilatı");
+    // Standart metin yeniden yazılmaz (idempotent).
+    expect(paymentDescriptionLabel("Müşteri tahsilatı — Ali Veli")).toBe(
+      "Müşteri tahsilatı — Ali Veli",
+    );
+    // Kullanıcının serbest açıklaması korunur.
+    expect(paymentDescriptionLabel("Elden tahsilat")).toBe("Elden tahsilat");
+    expect(paymentDescriptionLabel("Tahsilat KART 6 TAKSİT")).toBe("Tahsilat KART 6 TAKSİT");
+    expect(paymentDescriptionLabel(null)).toBe("");
+  });
+
+  it("cari değişince önceki otomatik açıklama yenilenir", () => {
+    const previous: FinanceEntryValues = {
+      ...fullEntry,
+      description: "Müşteri tahsilatı — ABC Mobilya",
+    };
+    const next = withPaymentDescription({ ...previous, customer_id: "c-2" }, previous, partyNames);
+    expect(next.description).toBe("Müşteri tahsilatı — Yeni Cari");
+  });
+
+  it("eski otomatik açıklama (Tahsilat — X) cari değişince standart ada çevrilir", () => {
+    const previous: FinanceEntryValues = { ...fullEntry, description: "Tahsilat — ABC Mobilya" };
+    const next = withPaymentDescription({ ...previous, customer_id: "c-2" }, previous, partyNames);
+    expect(next.description).toBe("Müşteri tahsilatı — Yeni Cari");
+  });
+
+  it("yalnız başlıktan oluşan eski açıklama cari seçilince standart metne döner", () => {
+    const previous: FinanceEntryValues = {
+      ...fullEntry,
+      customer_id: NO_PARTY,
+      description: COLLECTION_CATEGORY,
+    };
+    const next = withPaymentDescription({ ...previous, customer_id: "c-1" }, previous, partyNames);
+    expect(next.description).toBe("Müşteri tahsilatı — ABC Mobilya");
+  });
+
+  it("kullanıcının elle yazdığı açıklama korunur", () => {
+    const previous: FinanceEntryValues = { ...fullEntry, description: "Elden tahsilat" };
+    const next = withPaymentDescription({ ...previous, customer_id: "c-2" }, previous, partyNames);
+    expect(next.description).toBe("Elden tahsilat");
+  });
+
+  it("carisi olmayan başlıkta otomatik açıklama temizlenir", () => {
+    const previous: FinanceEntryValues = {
+      ...fullEntry,
+      description: "Müşteri tahsilatı — ABC Mobilya",
+    };
+    const expense: FinanceEntryValues = { ...previous, mode: "expense", category: "Kira" };
+    expect(withPaymentDescription(expense, previous, partyNames).description).toBe("");
+    const supplier: FinanceEntryValues = {
+      ...previous,
+      mode: "out",
+      direction: "out",
+      category: SUPPLIER_PAYMENT_CATEGORY,
+      customer_id: NO_PARTY,
+      supplier_id: "s-1",
+      out_party_kind: "supplier",
+    };
+    expect(withPaymentDescription(supplier, previous, partyNames).description).toBe(
+      "Tedarikçi ödemesi — Öz Ahşap",
+    );
+  });
+});

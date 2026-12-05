@@ -41,15 +41,19 @@ import {
   isDekontMode,
   isExpenseMode,
   isNoteMode,
+  isPaymentCategory,
   modeSwitchValues,
   normalizeEndpointKind,
   partyKind,
+  paymentCategoryLabel,
   resolveCategory,
   withPartyKind,
+  withPaymentDescription,
   type ExpenseSettlement,
   type FinanceEntryValues,
   type FinanceMode,
   type FinancePartyKind,
+  type PaymentPartyNames,
 } from "@/lib/finance-entry";
 
 export type EntryDialogAccount = {
@@ -152,6 +156,12 @@ export function FinanceEntryDialog({
 
   const set = (patch: Partial<FinanceEntryValues>) => onChange({ ...value, ...patch });
 
+  /** Cari adı: otomatik açıklama `Müşteri tahsilatı — ABC Mobilya` biçiminde yazılır. */
+  const partyName: PaymentPartyNames = (kind, id) =>
+    (kind === "customer" ? customers : suppliers).find((row) => row.id === id)?.name ?? "";
+  /** Cari / mod değişiminde otomatik açıklama güncellenir; elle yazılan açıklama korunur. */
+  const withAutoNote = (next: FinanceEntryValues) => withPaymentDescription(next, value, partyName);
+
   function changeMode(nextMode: FinanceMode) {
     // Virman dışı kayıtta iki uç da kasa / banka hesabıdır; virman seçilince
     // hesap uçları korunur, cari uçlar temizlenir.
@@ -165,7 +175,7 @@ export function FinanceEntryDialog({
             target_id: value.target_kind === "account" ? value.target_id : "",
           }
         : value;
-    onChange(modeSwitchValues(base, nextMode));
+    onChange(withAutoNote(modeSwitchValues(base, nextMode)));
   }
 
   function changeDekontKind(kind: DekontKind) {
@@ -178,12 +188,12 @@ export function FinanceEntryDialog({
 
   function changeCustomer(customerId: string) {
     const next: FinanceEntryValues = { ...value, customer_id: customerId };
-    onChange({ ...next, category: resolveCategory(next) });
+    onChange(withAutoNote({ ...next, category: resolveCategory(next) }));
   }
 
   function changeSupplier(supplierId: string) {
     const next: FinanceEntryValues = { ...value, supplier_id: supplierId };
-    onChange({ ...next, category: resolveCategory(next) });
+    onChange(withAutoNote({ ...next, category: resolveCategory(next) }));
   }
 
   /**
@@ -195,11 +205,13 @@ export function FinanceEntryDialog({
     const next = withPartyKind(value, kind);
     const chosen = accounts.find((a) => a.id === next.account_id);
     const clearAccount = Boolean(chosen) && !expenseAccountAllowed(chosen?.kind, next);
-    onChange({
-      ...next,
-      ...(clearAccount ? { account_id: "" } : {}),
-      ...(kind === "none" ? { expense_settlement: "account" as ExpenseSettlement } : {}),
-    });
+    onChange(
+      withAutoNote({
+        ...next,
+        ...(clearAccount ? { account_id: "" } : {}),
+        ...(kind === "none" ? { expense_settlement: "account" as ExpenseSettlement } : {}),
+      }),
+    );
   }
 
   const accountList = accounts.filter((a) => a.active || a.id === value.account_id);
@@ -245,7 +257,7 @@ export function FinanceEntryDialog({
             : categoryOptions
           ).map((c) => (
             <SelectItem key={c} value={c}>
-              {c}
+              {paymentCategoryLabel(c)}
             </SelectItem>
           ))}
         </SelectContent>
@@ -423,10 +435,12 @@ export function FinanceEntryDialog({
                       }
                       onChange={(id) =>
                         onChange(
-                          withPartyKind(
-                            value,
-                            partyType === "supplier" ? "supplier" : "customer",
-                            id,
+                          withAutoNote(
+                            withPartyKind(
+                              value,
+                              partyType === "supplier" ? "supplier" : "customer",
+                              id,
+                            ),
                           ),
                         )
                       }
@@ -570,7 +584,9 @@ export function FinanceEntryDialog({
                       <Select
                         value={partyType}
                         disabled={Boolean(busy || lock?.party)}
-                        onValueChange={(v) => onChange(withPartyKind(value, v as FinancePartyKind))}
+                        onValueChange={(v) =>
+                          onChange(withAutoNote(withPartyKind(value, v as FinancePartyKind)))
+                        }
                       >
                         <SelectTrigger aria-label="Cari türü">
                           <SelectValue />
@@ -598,10 +614,12 @@ export function FinanceEntryDialog({
                         }
                         onChange={(id) =>
                           onChange(
-                            withPartyKind(
-                              value,
-                              partyType === "supplier" ? "supplier" : "customer",
-                              id,
+                            withAutoNote(
+                              withPartyKind(
+                                value,
+                                partyType === "supplier" ? "supplier" : "customer",
+                                id,
+                              ),
                             ),
                           )
                         }
@@ -671,7 +689,11 @@ export function FinanceEntryDialog({
           </div>
           {autoCategory && !lock?.party && (
             <p className="text-xs text-muted-foreground">
-              Seçilen cariye göre başlık otomatik “{autoCategory}” olarak atanır.
+              Seçilen cariye göre başlık otomatik “{paymentCategoryLabel(autoCategory)}” olarak
+              atanır
+              {isPaymentCategory(autoCategory)
+                ? " ve açıklama “başlık — cari adı” biçiminde yazılır."
+                : "."}
             </p>
           )}
           {dekontMode && (

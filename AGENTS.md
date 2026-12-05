@@ -58,6 +58,7 @@ use the editor.
 - Cash rows whose `ref_type` is `personnel_payment`/`partner_payment` are read-only in the cash screen (`isPayrollCashRef`) and are corrected only from the payroll module, where balance, advance and cash row are cancelled together — keeps every cash total reconcilable.
 - Partner records (`personnel.kind = 'partner'`) are admin-only in both RLS and the page guard while personnel stays behind the `accounting` role, and partner names are never written into cash movement descriptions (the cash screen is broadly readable) — keeps shareholder debt private.
 - Personnel and partner cards are removed only through the role-checked `delete_personnel` function (partner → `admin`, personnel → `accounting`), which refuses while any non-cancelled accrual or movement exists and otherwise cascades cancelled rows into the audit log — keeps balances and statements traceable instead of silently dropping history.
+- Customer collection and supplier payment titles and auto-descriptions come only from the shared `src/lib/finance-entry.ts` helpers (`paymentCategoryLabel`, `paymentAutoDescription`, `paymentDescriptionLabel`, `withPaymentDescription`): screens and statements show `Müşteri tahsilatı` / `Tedarikçi ödemesi`, legacy `Tahsilat` rows and `Tahsilat — X` notes are normalized on read, and a user-typed description is never overwritten — keeps both directions symmetric without rewriting posted rows or DB triggers.
 
 ## VISION.md ve Oturum Devamlılığı
 
@@ -81,3 +82,4 @@ Kapsam notu: Bu kurallar okuma (SELECT) tarafını bağlar. Stok, bakiye ve belg
 ## Doğrulama Kuralları
 
 - Küçük arayüz ve tek dosya düzeltmelerinde tüm projeyi derlemek (`npm run build`) yerine yalnızca ilgili birim testlerini (`npx vitest run <dosya>`) ve `npx tsc --noEmit` çalıştır; tam `npm run build` yalnızca büyük yeni modül geçişlerinde veya veritabanı/yönlendirme değişikliklerinde çalıştırılır.
+- ESLint (`prettier/prettier`) bu Windows checkout'unda dokunulmayan dosyalarda da `Delete ␍` (CRLF) uyarısı verir: `.prettierrc` içinde `endOfLine` yazmadığı için depo CRLF dosyalarla denetlenemez. Bu yüzden lint sonucunda yalnızca **düzenlenen satırlardaki gerçek biçim hatalarına** (`Replace ...` / fazladan boş satır) bakılır; `eslint --fix` ile tüm dosyanın satır sonu (EOL) dönüşümü yapılmaz — aksi halde alakasız yüzlerce satır değişir. Alanlar arası doğrulama için `npx vitest run` + `npx tsc --noEmit` esastır.

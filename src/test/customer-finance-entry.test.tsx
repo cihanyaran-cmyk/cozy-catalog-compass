@@ -14,9 +14,10 @@ type FakeQuery = {
 
 /**
  * Müşteri cari ekstresindeki “Finansal İşlem Ekle” penceresi: varsayılan işlem
- * **Giriş / Tahsilat** ve başlık **Tahsilat** olmalı, kilitli cari her modda
- * korunmalı ve tahsilat kasa / banka hesabıyla birlikte tek role-checked yoldan
- * (`payments` insert + `payment_to_cash`) yazılmalıdır.
+ * **Giriş / Tahsilat** ve ekranda gösterilen başlık **Müşteri tahsilatı** olmalı
+ * (veritabanı başlığı `Tahsilat`), kilitli cari her modda korunmalı ve tahsilat
+ * kasa / banka hesabıyla birlikte tek role-checked yoldan (`payments` insert +
+ * `payment_to_cash`) yazılmalıdır.
  */
 const store = vi.hoisted(() => ({
   accounts: [
@@ -75,7 +76,9 @@ vi.mock("@/lib/auth", () => ({
 
 const renderButton = () =>
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
       <CustomerFinanceEntryButton customerId="cus-1" customerName="ABC Mobilya" />
     </QueryClientProvider>,
   );
@@ -86,7 +89,9 @@ const openEntry = async () => {
   fireEvent.click(screen.getByRole("button", { name: /Hareket ekle/ }));
   const dialog = await screen.findByRole("dialog");
   await waitFor(() =>
-    expect(within(dialog).getByRole("combobox", { name: "Kasa / Banka Hesabı" })).toBeInTheDocument(),
+    expect(
+      within(dialog).getByRole("combobox", { name: "Kasa / Banka Hesabı" }),
+    ).toBeInTheDocument(),
   );
   return dialog;
 };
@@ -105,14 +110,19 @@ beforeEach(() => {
 });
 
 describe("cari ekstresinden finansal işlem ekleme", () => {
-  it("varsayılan olarak giriş / tahsilat ve Tahsilat başlığıyla açılır", async () => {
+  it("varsayılan olarak giriş / tahsilat ve Müşteri tahsilatı başlığıyla açılır", async () => {
     const dialog = await openEntry();
 
     expect(document.getElementById("finance-mode")).toHaveTextContent(
       "Giriş / Tahsilat / Gelen Havale",
     );
+    // Veritabanı başlığı `Tahsilat`; ekranda tedarikçi ödemesiyle simetrik ad görünür.
     expect(within(dialog).getByRole("combobox", { name: "Başlık / Kategori" })).toHaveTextContent(
-      "Tahsilat",
+      "Müşteri tahsilatı",
+    );
+    // Açıklama standart metinle açılır; kullanıcı yazarsa kendi metni kaydedilir.
+    expect(within(dialog).getByLabelText("Açıklama")).toHaveValue(
+      "Müşteri tahsilatı — ABC Mobilya",
     );
     // Kilitli cari pencere açılır açılmaz görünür ve değiştirilemez.
     const customer = within(dialog).getByRole("combobox", { name: "Müşteri" });
@@ -144,7 +154,20 @@ describe("cari ekstresinden finansal işlem ekleme", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
-  it("gidere geçerken kilitli cariyi korur ve Tahsilat başlığını taşımaz", async () => {
+  it("açıklama değiştirilmezse standart metni kaydeder", async () => {
+    const dialog = await openEntry();
+    await pickAccount(dialog, "Kasa / Banka Hesabı", "Merkez Kasa");
+    fireEvent.change(within(dialog).getByLabelText("Tutar (₺)"), { target: { value: "250" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Kaydet" }));
+
+    await waitFor(() => expect(store.inserts).toHaveLength(1));
+    expect(store.inserts[0]).toMatchObject({
+      table: "payments",
+      values: { customer_id: "cus-1", note: "Müşteri tahsilatı — ABC Mobilya" },
+    });
+  });
+
+  it("gidere geçerken kilitli cariyi korur ve tahsilat başlığını taşımaz", async () => {
     const dialog = await openEntry();
     const mode = document.getElementById("finance-mode") as HTMLElement;
     // Radix Select jsdom'da işaretçi olayıyla açılmaz; klavyeyle (Enter) açılır.
@@ -158,7 +181,9 @@ describe("cari ekstresinden finansal işlem ekleme", () => {
     const customer = within(dialog).getByRole("combobox", { name: "Müşteri" });
     expect(customer).toHaveTextContent("ABC Mobilya");
     expect(customer).toBeDisabled();
-    expect(within(dialog).getByRole("combobox", { name: "Cari türü" })).toHaveTextContent("Müşteri");
+    expect(within(dialog).getByRole("combobox", { name: "Cari türü" })).toHaveTextContent(
+      "Müşteri",
+    );
     // Tahsilat bir gider başlığı değildir: nötr başlık seçilir, kullanıcı değiştirebilir.
     const category = within(dialog).getByRole("combobox", { name: "Başlık / Kategori" });
     expect(category).toHaveTextContent("Diğer");
