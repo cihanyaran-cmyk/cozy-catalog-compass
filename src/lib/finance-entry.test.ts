@@ -3,7 +3,9 @@ import { DEKONT_CATEGORIES, DEKONT_FALLBACK_CATEGORY, DEKONT_KIND_CATEGORIES } f
 import {
   COLLECTION_CATEGORY,
   CUSTOMER_REFUND_CATEGORY,
+  EXPENSE_NOTE_PREFIX,
   FALLBACK_CATEGORY,
+  FINANCE_MODE_LABELS,
   NO_PARTY,
   SUPPLIER_PAYMENT_CATEGORY,
   TRANSFER_CATEGORY,
@@ -13,12 +15,21 @@ import {
   customerRefundLabel,
   denormalizeEndpointKind,
   derivedCategory,
+  expenseAccountAllowed,
+  expenseAutoDescription,
+  expenseCashOnly,
+  expenseEntryError,
+  expenseNeedsAccount,
+  expenseNote,
+  expenseSettlement,
   hasDirectionChoice,
   hasParty,
   isCashFlowMode,
   isDekontMode,
+  isExpenseMode,
   modeDirection,
   normalizeEndpointKind,
+  parseExpenseNote,
   partyKind,
   resolveCategory,
   transferCounterpart,
@@ -402,3 +413,138 @@ describe("müşteri iadesi ekstre etiketi", () => {
   });
 });
 
+describe("gider (masraf) kaydı", () => {
+  /**
+   * Gider formunun varsayılan değerleri: cari yok, kasa/bankadan ödeme.
+   * (Carisiz gider yalnızca kasadan ödenir; banka seçilemez.)
+   */
+  const expense = (over: Partial<FinanceEntryValues> = {}): FinanceEntryValues => ({
+    mode: "expense",
+    account_id: "",
+    direction: "out",
+    category: "",
+    customer_id: NO_PARTY,
+    supplier_id: NO_PARTY,
+    source_kind: "",
+    source_id: "",
+    target_kind: "",
+    target_id: "",
+    party_kind: "customer",
+    party_id: "",
+    due_date: "",
+    document_no: "",
+    amount: "",
+    description: "",
+    date: "",
+    ...over,
+  });
+
+  it("gider modu ayrı bir moddur, çıkış modu değişmez", () => {
+    expect(isExpenseMode("expense")).toBe(true);
+    expect(isExpenseMode("out")).toBe(false);
+    expect(isExpenseMode("in")).toBe(false);
+    expect(FINANCE_MODE_LABELS.expense).toBe("Gider (Masraf)");
+    // Çıkış modunun etiketi ve listesi korunur.
+    expect(FINANCE_MODE_LABELS.out).toBe("Çıkış / Gider / Ödeme / Giden Havale");
+    expect(isCashFlowMode("expense")).toBe(false);
+  });
+
+  it("ödeme biçimi seçilmediyse kasa / bankadan ödenmiş sayılır", () => {
+    expect(expenseSettlement(expense())).toBe("account");
+    expect(expenseSettlement(expense({ expense_settlement: "deferred" }))).toBe("deferred");
+    expect(expenseSettlement(expense({ expense_settlement: "account" }))).toBe("account");
+  });
+
+  it("carisiz giderde yalnızca kasa hesabı seçilebilir", () => {
+    const cashOnly = expense();
+    expect(expenseCashOnly(cashOnly)).toBe(true);
+    expect(expenseAccountAllowed("cash", cashOnly)).toBe(true);
+    expect(expenseAccountAllowed("bank", cashOnly)).toBe(false);
+
+    const withSupplier = expense({ supplier_id: "s-1" });
+    expect(expenseCashOnly(withSupplier)).toBe(false);
+    expect(expenseAccountAllowed("bank", withSupplier)).toBe(true);
+  });
+
+  it("carisiz giderde hesap zorunlu, ödemesiz cari giderinde değil", () => {
+    expect(expenseNeedsAccount(expense())).toBe(true);
+    expect(expenseNeedsAccount(expense({ customer_id: "c-1" }))).toBe(true);
+    expect(
+      expenseNeedsAccount(expense({ customer_id: "c-1", expense_settlement: "deferred" })),
+    ).toBe(false);
+    // Carisizde ödeme biçimi ne olursa olsun kasa hesabı gerekir.
+    expect(expenseNeedsAccount(expense({ expense_settlement: "deferred" }))).toBe(true);
+  });
+
+  it("cariye işlenen giderde tutar cariye yazılır, kasa hesabı istenmez", () => {
+    const deferredSupplier = expense({ supplier_id: "s-1", expense_settlement: "deferred" });
+    expect(expenseEntryError(deferredSupplier, 250)).toBeNull();
+    expect(
+      expenseEntryError(expense({ customer_id: "c-1", expense_settlement: "deferred" }), 250),
+    ).toBeNull();
+  });
+
+  it("eksik kasa / cari seçiminde kaydetmeyi engeller", () => {
+    expect(expenseEntryError(expense(), 0)).toBe("Tutar sıfırdan büyük olmalı.");
+    expect(expenseEntryError(expense({ out_party_kind: "customer" }), 100)).toBe(
+      "Müşteri seçin ya da cari türünü “Yok” yapın.",
+    );
+    expect(expenseEntryError(expense({ out_party_kind: "supplier" }), 100)).toBe(
+      "Tedarikçi seçin ya da cari türünü “Yok” yapın.",
+    );
+    expect(expenseEntryError(expense(), 100)).toBe(
+      "Carisiz giderde kasa seçin; banka havalesi yapılamaz.",
+    );
+    expect(expenseEntryError(expense({ customer_id: "c-1" }), 100)).toBe(
+      "Kasa ya da banka hesabı seçin.",
+    );
+  });
+
+  it("carisiz giderde banka hesabı veritabanına yazılmaz", () => {
+    const accounts = [
+      { id: "acc-kasa", kind: "cash" },
+      { id: "acc-banka", kind: "bank" },
+    ];
+    expect(expenseEntryError(expense({ account_id: "acc-banka" }), 100, accounts)).toBe(
+      "Carisiz gider yalnızca kasa hesabından ödenebilir. Cari seçin ya da kasa hesabına geçin.",
+    );
+    expect(expenseEntryError(expense({ account_id: "acc-kasa" }), 100, accounts)).toBeNull();
+    // Cari seçilince banka hesabı serbesttir.
+    expect(
+      expenseEntryError(expense({ customer_id: "c-1", account_id: "acc-banka" }), 100, accounts),
+    ).toBeNull();
+  });
+
+  it("cariye işlenen gider notunu yazar ve geri okur", () => {
+    expect(EXPENSE_NOTE_PREFIX).toBe("Masraf (");
+    expect(expenseNote("Kira", "Ocak kirası")).toBe("Masraf (Kira): Ocak kirası");
+    expect(expenseNote("Kira")).toBe("Masraf (Kira)");
+    expect(expenseNote("", "  ")).toBe("Masraf (Diğer)");
+
+    expect(parseExpenseNote("Masraf (Kira): Ocak kirası")).toEqual({
+      title: "Kira",
+      description: "Ocak kirası",
+    });
+    expect(parseExpenseNote("Masraf (Kira)")).toEqual({ title: "Kira", description: "" });
+    // Ayırıcı karakter yazılmamış eski kayıtlar da okunur.
+    expect(parseExpenseNote("Masraf (Kira) - Ocak")).toEqual({
+      title: "Kira",
+      description: "Ocak",
+    });
+  });
+
+  it("gider notu olmayan cari hareketlerini eşleştirmez", () => {
+    expect(parseExpenseNote("Tahsilat — Ahmet")).toBeNull();
+    expect(parseExpenseNote("")).toBeNull();
+    expect(parseExpenseNote(null)).toBeNull();
+    expect(parseExpenseNote(undefined)).toBeNull();
+    // Kapanış parantezi yoksa başlık güvenle çözülemez.
+    expect(parseExpenseNote("Masraf (Kira: Ocak")).toBeNull();
+  });
+
+  it("açıklama boşken cari adıyla okunabilir metin üretir", () => {
+    expect(expenseAutoDescription("Kira", "ABC Ltd.")).toBe("Kira — ABC Ltd.");
+    expect(expenseAutoDescription("Kira")).toBe("Kira");
+    expect(expenseAutoDescription("", "ABC Ltd.")).toBe("Diğer — ABC Ltd.");
+  });
+});

@@ -25,15 +25,21 @@ import { useAuth } from "@/lib/auth";
 import { downloadCsv } from "@/lib/reports";
 import { formatTL } from "@/lib/format";
 import { todayISO } from "@/lib/finance";
+import { EXPENSE_NOTE_PREFIX } from "@/lib/finance-entry";
+import { readAllRows } from "@/lib/order-summary";
 import {
   PERSONNEL_EXPENSE_CATEGORY,
+  deferredExpenseRowsOf,
+  expenseDay,
   expenseRowsOf,
   expenseSharePercent,
   expenseTotalOfTitle,
   expenseTotals,
   groupExpenses,
+  mergeExpenseRows,
   partnerPaymentRowsOf,
   type ExpenseCounterpart,
+  type ExpenseDeferredRecord,
   type ExpenseMovement,
   type ExpenseRow,
 } from "@/lib/expense-report";
@@ -43,23 +49,51 @@ const REPORT_DETAIL_TITLE = "Kategori dağılımı";
 const REPORT_RECEIPTS_TITLE = "Gider Hareketleri (Fiş Listesi)";
 /** Fiş listesi sayfa boyu: sunucudan dönem toplamı için tamamı okunur, tabloda sayfalanır. */
 const RECEIPTS_PAGE_SIZE = 50;
+/** Boş / geçersiz alanlar için gösterilen yedek metin. */
+const EMPTY_VALUE = "—";
 
 type TransferRow = { id: string; source_kind: string; target_kind: string };
 
-const monthStart = () => todayISO().slice(0, 8) + "01";
-const nextDay = (date: string) => {
-  const d = new Date(date + "T00:00:00Z");
-  d.setUTCDate(d.getUTCDate() + 1);
-  return d.toISOString().slice(0, 10);
+/**
+ * Tarih yardımcıları hiçbir zaman çökmez: `null`, `undefined`, boş metin veya
+ * bozuk değer geldiğinde boş metin döner ve o gün için sunucu sorgusu kurulmaz.
+ * (Eskiden `nextDay` bozuk tarihte `RangeError: Invalid time value`, `trDay` ise
+ * `undefined` üzerinde `.split()` hatası atıyordu.)
+ */
+const isDay = (value: string | null | undefined): boolean =>
+  /^\d{4}-\d{2}-\d{2}$/.test(expenseDay(value));
+
+/** İçinde bulunulan ayın ilk günü; tarih üretilemezse boş kalır (sorgu kurulmaz). */
+const monthStart = () => {
+  const today = expenseDay(todayISO());
+  return isDay(today) ? today.slice(0, 7) + "-01" : "";
 };
-const trDay = (date: string) => date.split("-").reverse().join(".");
-const escapeHtml = (value: string) =>
-  value.replace(
+/** Bitiş gününün ertesi günü; geçersiz günde boş metin döner (sorgu kurulmaz). */
+const nextDay = (date?: string | null) => {
+  const day = expenseDay(date);
+  if (!isDay(day)) return "";
+  const parsed = new Date(day + "T00:00:00Z");
+  if (Number.isNaN(parsed.getTime())) return "";
+  parsed.setUTCDate(parsed.getUTCDate() + 1);
+  return parsed.toISOString().slice(0, 10);
+};
+/** Gün (YYYY-AA-GG) → GG.AA.YYYY; boş / geçersiz değerde "—". */
+const trDay = (date?: string | null) => {
+  const day = expenseDay(date);
+  return isDay(day) ? day.split("-").reverse().join(".") : EMPTY_VALUE;
+};
+/** Günün başlangıcı (İstanbul); geçersiz günde boş metin döner. */
+const dayStart = (date?: string | null) => {
+  const day = expenseDay(date);
+  return isDay(day) ? day + "T00:00:00+03:00" : "";
+};
+const escapeHtml = (value: unknown) =>
+  String(value ?? "").replace(
     /[&<>"]/g,
     (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch] ?? ch,
   );
-const fileSlug = (value: string) =>
-  value
+const fileSlug = (value: unknown) =>
+  String(value ?? "")
     .toLocaleLowerCase("tr-TR")
     .replace(/[çğıöşü]/g, (ch) => ({ ç: "c", ğ: "g", ı: "i", ö: "o", ş: "s", ü: "u" })[ch] ?? ch)
     .replace(/[^a-z0-9]+/g, "_")
@@ -68,13 +102,80 @@ const transferCounterpartOf = (
   movement: ExpenseMovement,
   transfers: TransferRow[],
 ): ExpenseCounterpart => {
-  if (!movement.ref_id) return null;
-  const transfer = transfers.find((t) => t.id === movement.ref_id);
+  const refId = String(movement.ref_id ?? "");
+  if (!refId) return null;
+  const transfer = transfers.find((t) => String(t?.id ?? "") === refId);
   if (!transfer) return null;
-  if (transfer.source_kind === "customer" || transfer.target_kind === "customer") return "customer";
-  if (transfer.source_kind === "supplier" || transfer.target_kind === "supplier") return "supplier";
+  const source = String(transfer.source_kind ?? "");
+  const target = String(transfer.target_kind ?? "");
+  if (source === "customer" || target === "customer") return "customer";
+  if (source === "supplier" || target === "supplier") return "supplier";
   return null;
 };
+
+/** Cariye işlenen gider kayıtlarında okunan sütunlar (kasa satırı oluşmaz). */
+const DEFERRED_PAYMENT_COLUMNS = "id,amount,note,created_at" as const;
+const DEFERRED_ADJUSTMENT_COLUMNS = "id,amount,description,created_at" as const;
+
+/**
+ * “Ödeme yapılmadı (cariye işle)” seçilerek kaydedilen giderler.
+ *
+ * Bu giderler kasa / banka hareketi oluşturmaz: müşteri tarafında hesapsız
+ * `payments`, tedarikçi tarafında `supplier_balance_adjustments` (artırım) kaydı
+ * yazılır ve not `Masraf (Başlık): açıklama` biçiminde saklanır. Kasa tarafında
+ * karşılığı olmadığı için rapora doğrudan buradan eklenir; başka cari
+ * hareketleri (tahsilat, iade, borç/alacak dekontu) not önekiyle elenir.
+ */
+async function fetchDeferredExpenses(start: string, end: string): Promise<ExpenseDeferredRecord[]> {
+  const [customerSide, supplierSide] = await Promise.all([
+    readAllRows<{
+      id: string;
+      amount: number | string | null;
+      note: string | null;
+      created_at: string | null;
+    }>((from, to) =>
+      supabase
+        .from("payments")
+        .select(DEFERRED_PAYMENT_COLUMNS)
+        .is("cancelled_at", null)
+        .like("note", EXPENSE_NOTE_PREFIX + "%")
+        .gte("created_at", start)
+        .lt("created_at", end)
+        .order("id")
+        .range(from, to),
+    ),
+    readAllRows<{
+      id: string;
+      amount: number | string | null;
+      description: string | null;
+      created_at: string | null;
+    }>((from, to) =>
+      supabase
+        .from("supplier_balance_adjustments")
+        .select(DEFERRED_ADJUSTMENT_COLUMNS)
+        .eq("direction", "increase")
+        .like("description", EXPENSE_NOTE_PREFIX + "%")
+        .gte("created_at", start)
+        .lt("created_at", end)
+        .order("id")
+        .range(from, to),
+    ),
+  ]);
+  return [
+    ...customerSide.map((row) => ({
+      id: row.id,
+      amount: row.amount,
+      description: row.note,
+      created_at: row.created_at,
+    })),
+    ...supplierSide.map((row) => ({
+      id: row.id,
+      amount: row.amount,
+      description: row.description,
+      created_at: row.created_at,
+    })),
+  ];
+}
 
 /** Açılan pencerede tablo yazdırır; pencere engellenirse sessizce çıkar. */
 function printTable(
@@ -135,8 +236,10 @@ export function ExpenseReport({ embedded = false }: { embedded?: boolean } = {})
     queryKey: ["expense-report", from, to],
     enabled: valid,
     queryFn: async () => {
-      const start = from + "T00:00:00+03:00";
-      const end = nextDay(to) + "T00:00:00+03:00";
+      const start = dayStart(from);
+      const end = dayStart(nextDay(to));
+      // Geçersiz / boş tarih: sorgu kurulmaz, rapor boş döner (ekran çökmez).
+      if (!start || !end) return { rows: [] as ExpenseRow[], partnerRows: [] as ExpenseRow[] };
       const movements: ExpenseMovement[] = [];
       for (let offset = 0; ; offset += 1000) {
         const { data, error } = await supabase
@@ -167,8 +270,14 @@ export function ExpenseReport({ embedded = false }: { embedded?: boolean } = {})
             .limit(5000)
         ).data ?? [];
       const counterpartOf = (m: ExpenseMovement) => transferCounterpartOf(m, transfers);
+      // Cariye işlenen (ödemesiz) giderler kasa satırı oluşturmaz; ayrı okunur ve
+      // tek listeye eklenir. Her gider tek kaynaktan geldiği için çift sayılmaz.
+      const deferredRows = deferredExpenseRowsOf(await fetchDeferredExpenses(start, end), {
+        from,
+        to,
+      });
       return {
-        rows: expenseRowsOf(movements, counterpartOf, { from, to }),
+        rows: mergeExpenseRows(expenseRowsOf(movements, counterpartOf, { from, to }), deferredRows),
         partnerRows: partnerPaymentRowsOf(movements, counterpartOf, { from, to }),
       };
     },
@@ -188,7 +297,9 @@ export function ExpenseReport({ embedded = false }: { embedded?: boolean } = {})
     receiptsPageSafe * RECEIPTS_PAGE_SIZE,
     receiptsPageSafe * RECEIPTS_PAGE_SIZE + RECEIPTS_PAGE_SIZE,
   );
-  const range = trDay(from) + " — " + trDay(to);
+  const range =
+    [trDay(from), trDay(to)].filter((day) => day !== EMPTY_VALUE).join(" — ") ||
+    "Tarih aralığı seçilmedi";
 
   function exportSummary() {
     downloadCsv(
@@ -303,10 +414,16 @@ export function ExpenseReport({ embedded = false }: { embedded?: boolean } = {})
         </div>
       </div>
 
-      {!valid && (
+      {!from || !to ? (
         <p role="alert" className="text-sm text-destructive">
-          Başlangıç tarihi bitiş tarihinden sonra olamaz.
+          Rapor için başlangıç ve bitiş tarihi seçin.
         </p>
+      ) : (
+        !valid && (
+          <p role="alert" className="text-sm text-destructive">
+            Başlangıç tarihi bitiş tarihinden sonra olamaz.
+          </p>
+        )
       )}
       {report.isError && (
         <p role="alert" className="text-sm text-destructive">
@@ -413,7 +530,9 @@ export function ExpenseReport({ embedded = false }: { embedded?: boolean } = {})
               Seçili dönemdeki gerçek işletme gideri fişleri. Düzenleme ve silme, Kasa &amp; Finans
               ekranındaki akışla aynıdır: hesap bakiyesi otomatik düzeltilir, silinen fiş
               arşivlenir. Personel ve ortak bordro satırları buradan değiştirilemez; düzeltme
-              /personel-takip veya /ortaklar ekranından yapılır.
+              /personel-takip veya /ortaklar ekranından yapılır. Hesabı “Cariye işlendi” görünen
+              giderler ödeme yapılmadan cariye işlenmiştir (kasa / banka bakiyesi etkilenmez) ve
+              cari ekranından düzeltilir.
             </p>
           </div>
         </div>
@@ -432,17 +551,26 @@ export function ExpenseReport({ embedded = false }: { embedded?: boolean } = {})
             {receiptsRows.map((row) => (
               <TableRow key={row.id}>
                 <TableCell className="whitespace-nowrap">{trDay(row.date)}</TableCell>
-                <TableCell>{row.account || "—"}</TableCell>
-                <TableCell className="font-medium">{row.title}</TableCell>
+                <TableCell>{row.account || EMPTY_VALUE}</TableCell>
+                <TableCell className="font-medium">{row.title || EMPTY_VALUE}</TableCell>
                 <TableCell className="max-w-72 whitespace-normal break-words">
-                  {row.description || "—"}
+                  {row.description || EMPTY_VALUE}
                 </TableCell>
                 <TableCell className="whitespace-nowrap text-right font-medium tabular-nums">
                   {formatTL(row.amount)}
                 </TableCell>
                 {canManageExpenses && (
                   <TableCell className="text-right">
-                    <ExpenseMovementActions movementId={row.id} refType={row.refType} />
+                    {row.source === "deferred" ? (
+                      <span
+                        className="text-xs text-muted-foreground"
+                        title="Bu gider kasa / banka hareketi oluşturmadı: tutar cariye işlendi. Düzeltme cari ekranından yapılır."
+                      >
+                        Cari kaydı
+                      </span>
+                    ) : (
+                      <ExpenseMovementActions movementId={row.id} refType={row.refType} />
+                    )}
                   </TableCell>
                 )}
               </TableRow>

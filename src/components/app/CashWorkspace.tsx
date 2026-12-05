@@ -50,8 +50,13 @@ import {
   SUPPLIER_PAYMENT_CATEGORY,
   TRANSFER_CATEGORY,
   cleanEntryDescription,
+  expenseAutoDescription,
+  expenseEntryError,
+  expenseNote,
+  expenseSettlement,
   hasParty,
   isDekontMode,
+  isExpenseMode,
   isNoteMode,
   partyKind,
   resolveCategory,
@@ -655,12 +660,14 @@ export function CashWorkspace() {
     const partyName = partyNameForMove(m);
     const foundCustomer = (customers.data ?? []).find((c) => c.full_name === partyName);
     // Dekont kaydı cari taşımaz: düzenleme dekont modunda ve başlığı korunarak açılır.
+    // Gider fişlerinde de mevcut gider başlığı korunur; aksi halde düzeltme kaydı
+    // sessizce `Diğer` başlığına düşer ve gider raporu yanlış gruplar.
     const dekont = isDekontCategory(m.category);
     const next: FinanceEntryValues = {
       ...base,
       mode: dekont ? "dekont" : m.direction === "in" ? "in" : "out",
       direction: m.direction === "in" ? "in" : "out",
-      category: dekont ? (m.category ?? "") : "",
+      category: m.category ?? "",
       customer_id: dekont
         ? NO_PARTY
         : (linkedPayment?.customer_id ??
@@ -766,7 +773,7 @@ export function CashWorkspace() {
   }
 
   /** Carisi olmayan kasa / banka hareketi. */
-  async function postCashMovement(amount: number, category: string) {
+  async function postCashMovement(amount: number, category: string, description?: string) {
     const { data, error } = await supabase
       .from("cash_movements")
       .insert({
@@ -777,7 +784,7 @@ export function CashWorkspace() {
         supplier_id: hasParty(form.supplier_id) ? form.supplier_id : null,
         due_date: form.due_date || null,
         document_no: form.document_no.trim() || null,
-        description: form.description.trim() || category,
+        description: (description ?? form.description).trim() || category,
         ...(form.date ? { created_at: new Date(form.date + "T12:00:00").toISOString() } : {}),
       })
       .select("id")
@@ -802,6 +809,13 @@ export function CashWorkspace() {
     } else if (isNoteMode(form.mode)) {
       if (!editing && (!form.party_id || !validCashAmount(amount))) {
         toast.error("Cari ve geçerli tutar girin.");
+        return;
+      }
+    } else if (isExpenseMode(form.mode)) {
+      // Gider: carisiz ⇒ yalnızca kasa; carili ⇒ kasa / banka ya da cariye işleme.
+      const problem = expenseEntryError(form, amount, accounts.data ?? []);
+      if (problem) {
+        toast.error(problem);
         return;
       }
     } else if (!validCashAmount(amount)) {
@@ -887,8 +901,78 @@ export function CashWorkspace() {
     toast.success(isIncrease ? "Borç dekontu işlendi" : "Alacak dekontu işlendi");
   }
 
+  /**
+   * Gider (Masraf) kaydı — tek gider, tek kayıt:
+   * - Kasa / bankadan ödendiyse yalnızca `cash_movements` yazılır; başlık gider
+   *   başlığıdır, böylece gider raporu tutarı bir kez sayar.
+   * - “Ödeme yapılmadı (cariye işle)” seçildiyse kasa satırı oluşmaz: tutar
+   *   tedarikçi bakiyesine (`supplier_balance_adjustments`, artırım) veya müşteri
+   *   cari borcuna (`payments`, hesapsız) işlenir. Açıklama
+   *   `Masraf (Başlık): açıklama` biçiminde saklanır; gider raporu bu metinden
+   *   başlığı çözer (bkz. `parseExpenseNote`).
+   * İki yol aynı anda çalışmaz; aksi halde aynı gider çift sayılırdı.
+   */
+  async function saveExpense(amount: number) {
+    const category = resolveCategory(form);
+    const kind = partyKind(form);
+    const account = accountMap.get(form.account_id);
+    const partyName =
+      kind === "supplier"
+        ? (supplierMap.get(form.supplier_id) ?? "")
+        : kind === "customer"
+          ? (customerMap.get(form.customer_id) ?? "")
+          : "";
+    const description =
+      form.description.trim() || expenseAutoDescription(category, partyName || account?.name || "");
+    const createdAt = form.date ? new Date(form.date + "T12:00:00").toISOString() : undefined;
+
+    if (expenseSettlement(form) === "deferred" && kind !== "none") {
+      const note = expenseNote(category, description);
+      if (kind === "supplier") {
+        // Tedarikçi bakiyesini artıran denetimli kayıt; kasa hareketi oluşmaz.
+        const { error } = await supabase.from("supplier_balance_adjustments").insert({
+          supplier_id: form.supplier_id,
+          direction: "increase",
+          amount,
+          description: note,
+          ...(createdAt ? { created_at: createdAt } : {}),
+        });
+        if (error) throw new Error(error.message);
+      } else {
+        // `account_id: null` ⇒ kasa satırı oluşmaz; yalnızca müşteri cari borcu artar.
+        const { data, error } = await supabase
+          .from("payments")
+          .insert({
+            customer_id: form.customer_id,
+            sale_id: null,
+            account_id: null,
+            amount,
+            method: "transfer",
+            note,
+          })
+          .select("id")
+          .single();
+        if (error) throw new Error(error.message);
+        if (data) await setEntryDate("payment", data.id, form.date);
+      }
+      toast.success("Gider cariye işlendi; kasa / banka bakiyesi değişmedi");
+      return;
+    }
+
+    await postCashMovement(amount, category, description);
+    toast.success(
+      account?.kind === "cash"
+        ? "Gider kaydedildi; kasa bakiyesi güncellendi"
+        : "Gider kaydedildi; banka bakiyesi güncellendi",
+    );
+  }
+
   /** Yeni hareket: cari varsa cari kaydı, yoksa doğrudan kasa hareketi oluşur. */
   async function saveNew(amount: number) {
+    if (isExpenseMode(form.mode)) {
+      await saveExpense(amount);
+      return;
+    }
     const category = resolveCategory(form);
     if (isDekontMode(form.mode)) {
       // Dekont cari bakiyesi oluşturmaz: yalnızca kasa / banka hareketi yazılır.

@@ -35,15 +35,21 @@ import {
   NO_PARTY,
   allowedCategories,
   derivedCategory,
+  expenseAccountAllowed,
+  expenseCashOnly,
+  expenseNeedsAccount,
+  expenseSettlement,
   hasDirectionChoice,
   isCashFlowMode,
   isDekontMode,
+  isExpenseMode,
   isNoteMode,
   modeDirection,
   normalizeEndpointKind,
   partyKind,
   resolveCategory,
   withPartyKind,
+  type ExpenseSettlement,
   type FinanceEntryValues,
   type FinanceMode,
   type FinancePartyKind,
@@ -108,7 +114,7 @@ export function FinanceEntryDialog({
   customers,
   suppliers,
   categories,
-  modes = ["in", "out", "dekont", "virman", "debit_note", "credit_note"],
+  modes = ["in", "out", "expense", "dekont", "virman", "debit_note", "credit_note"],
   lock,
   transferParties = false,
   busy = false,
@@ -121,11 +127,17 @@ export function FinanceEntryDialog({
   const mode = value.mode;
   const noteMode = isNoteMode(mode);
   const dekontMode = isDekontMode(mode);
-  const cashFlow = isCashFlowMode(mode);
+  const expenseMode = isExpenseMode(mode);
+  /** Gider kaydı da bir kasa hareketidir: başlık serbest seçilir, dekont başlıkları sunulmaz. */
+  const cashFlow = isCashFlowMode(mode) || expenseMode;
   const partyType = partyKind(value);
-  const autoCategory = cashFlow && !dekontMode ? derivedCategory(value) : null;
+  const autoCategory = isCashFlowMode(mode) && !dekontMode ? derivedCategory(value) : null;
   const categoryOptions = allowedCategories(mode, categories);
   const category = cashFlow ? (autoCategory ?? resolveCategory(value)) : (categoryOptions[0] ?? "");
+  /** Carisiz giderde ödeme biçimi seçilemez: her zaman kasadan ödenir. */
+  const settlement = expenseSettlement(value);
+  const cashOnly = expenseCashOnly(value);
+  const needsAccount = !expenseMode || expenseNeedsAccount(value);
   const account = accounts.find((a) => a.id === value.account_id);
   const instrument = ["check", "note"].includes(account?.kind ?? "");
   const dekontKind = normalizeDekontKind(value.category);
@@ -183,8 +195,27 @@ export function FinanceEntryDialog({
     onChange({ ...next, category: resolveCategory(next) });
   }
 
-  const accountOptions = accounts
-    .filter((a) => a.active || a.id === value.account_id)
+  /**
+   * Gider (Masraf) kaydında cari türü değişimi: müşteri ve tedarikçi aynı anda
+   * bağlı kalamaz (`withPartyKind` diğerini temizler). Carisiz gidere dönülürse
+   * seçili banka hesabı temizlenir ve ödeme biçimi kasadan ödemeye döner.
+   */
+  function changeExpenseParty(kind: FinancePartyKind) {
+    const next = withPartyKind(value, kind);
+    const chosen = accounts.find((a) => a.id === next.account_id);
+    const clearAccount = Boolean(chosen) && !expenseAccountAllowed(chosen?.kind, next);
+    onChange({
+      ...next,
+      ...(clearAccount ? { account_id: "" } : {}),
+      ...(kind === "none" ? { expense_settlement: "account" as ExpenseSettlement } : {}),
+    });
+  }
+
+  const accountList = accounts.filter((a) => a.active || a.id === value.account_id);
+  const accountOptions = accountList.map((a) => ({ key: a.id, label: accountLabel(a) }));
+  /** Carisiz giderde yalnızca kasa hesapları sunulur: banka havalesi yapılamaz. */
+  const expenseAccountOptions = accountList
+    .filter((a) => expenseAccountAllowed(a.kind, value))
     .map((a) => ({ key: a.id, label: accountLabel(a) }));
   const customerOptions = [
     { key: NO_PARTY, label: "Yok" },
@@ -204,6 +235,32 @@ export function FinanceEntryDialog({
     if (normalized === "supplier") return suppliers.map((s) => ({ key: s.id, label: s.name }));
     return accountOptions;
   };
+
+  /** Başlık (kategori) alanı: giriş / çıkış ve gider kayıtlarında ortaktır. */
+  const categoryField = (
+    <div className="space-y-1">
+      <Label>Başlık / Kategori</Label>
+      <Select
+        value={category}
+        disabled={Boolean(busy || Boolean(autoCategory))}
+        onValueChange={(next) => set({ category: next })}
+      >
+        <SelectTrigger aria-label="Başlık / Kategori">
+          <SelectValue placeholder="Başlık seçin" />
+        </SelectTrigger>
+        <SelectContent>
+          {(autoCategory && !categoryOptions.includes(autoCategory)
+            ? [autoCategory, ...categoryOptions]
+            : categoryOptions
+          ).map((c) => (
+            <SelectItem key={c} value={c}>
+              {c}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
 
   return (
     <Dialog
@@ -341,6 +398,85 @@ export function FinanceEntryDialog({
                   />
                 </div>
               </>
+            ) : expenseMode ? (
+              <>
+                <div className="space-y-1">
+                  <Label>Cari (isteğe bağlı)</Label>
+                  <Select
+                    value={partyType}
+                    disabled={Boolean(busy || lock?.party)}
+                    onValueChange={(v) => changeExpenseParty(v as FinancePartyKind)}
+                  >
+                    <SelectTrigger aria-label="Cari türü">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Yok (carisiz gider)</SelectItem>
+                      <SelectItem value="customer">Müşteri</SelectItem>
+                      <SelectItem value="supplier">Tedarikçi</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                {partyType !== "none" && (
+                  <div className="space-y-1">
+                    <Label>{partyType === "supplier" ? "Tedarikçi" : "Müşteri"}</Label>
+                    <AccountSearch
+                      title={partyType === "supplier" ? "Tedarikçi" : "Müşteri"}
+                      hideLabel
+                      disabled={Boolean(busy || lock?.party)}
+                      placeholder="Cari seçin…"
+                      value={
+                        partyType === "supplier"
+                          ? value.supplier_id || NO_PARTY
+                          : value.customer_id || NO_PARTY
+                      }
+                      onChange={(id) =>
+                        onChange(
+                          withPartyKind(
+                            value,
+                            partyType === "supplier" ? "supplier" : "customer",
+                            id,
+                          ),
+                        )
+                      }
+                      options={partyType === "supplier" ? supplierOptions : customerOptions}
+                    />
+                  </div>
+                )}
+                {partyType !== "none" && (
+                  <div className="space-y-1">
+                    <Label>Ödeme</Label>
+                    <Select
+                      value={settlement}
+                      disabled={Boolean(busy || lock?.account)}
+                      onValueChange={(v) => set({ expense_settlement: v as ExpenseSettlement })}
+                    >
+                      <SelectTrigger aria-label="Ödeme biçimi">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="account">Kasa / bankadan ödendi</SelectItem>
+                        <SelectItem value="deferred">Ödeme yapılmadı (cariye işle)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+                {needsAccount && (
+                  <div className="space-y-1">
+                    <Label>Kasa / Banka Hesabı</Label>
+                    <AccountSearch
+                      title="Kasa / Banka Hesabı"
+                      hideLabel
+                      disabled={Boolean(busy || lock?.account)}
+                      placeholder={cashOnly ? "Kasa seçin…" : "Hesap seçin…"}
+                      value={value.account_id}
+                      onChange={(account_id) => set({ account_id })}
+                      options={expenseAccountOptions}
+                    />
+                  </div>
+                )}
+                {categoryField}
+              </>
             ) : (
               <>
                 <div className="space-y-1">
@@ -355,30 +491,7 @@ export function FinanceEntryDialog({
                     options={accountOptions}
                   />
                 </div>
-                {!dekontMode && (
-                  <div className="space-y-1">
-                    <Label>Başlık / Kategori</Label>
-                    <Select
-                      value={category}
-                      disabled={Boolean(busy || Boolean(autoCategory))}
-                      onValueChange={(next) => set({ category: next })}
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Başlık seçin" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {(autoCategory && !categoryOptions.includes(autoCategory)
-                          ? [autoCategory, ...categoryOptions]
-                          : categoryOptions
-                        ).map((c) => (
-                          <SelectItem key={c} value={c}>
-                            {c}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                )}
+                {!dekontMode && categoryField}
                 {dekontMode && (
                   <>
                     <div className="space-y-1">
@@ -571,8 +684,16 @@ export function FinanceEntryDialog({
           {dekontMode && (
             <p className="text-xs text-muted-foreground">
               Dekont kaydı cari bakiyesi oluşturmaz; yalnızca seçilen kasa / banka hesabının
-              bakiyesini günceller. Kâr-zarar raporunda yalnızca “Banka masrafı / komisyon”
-              dekontu işletme gideri sayılır.
+              bakiyesini günceller. Kâr-zarar raporunda yalnızca “Banka masrafı / komisyon” dekontu
+              işletme gideri sayılır.
+            </p>
+          )}
+          {expenseMode && (
+            <p className="text-xs text-muted-foreground">
+              Carisiz giderlerde banka havalesi yapılamaz, yalnızca Kasa seçilebilir.
+              {partyType !== "none" && settlement === "deferred"
+                ? " “Ödeme yapılmadı (cariye işle)” seçildiğinde kasa / banka bakiyesi değişmez; gider tutarı seçilen cariye borç olarak işlenir."
+                : " Cari seçildiğinde gider tutarı seçilen kasa / banka hesabından düşülür."}
             </p>
           )}
           {hint}

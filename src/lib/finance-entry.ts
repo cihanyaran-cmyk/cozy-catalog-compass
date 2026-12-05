@@ -5,9 +5,22 @@
  * hesap seçimi ve açıklama temizliği her yerde aynı sonucu verir.
  */
 
-import { DEKONT_CATEGORIES, dekontCategoryOf, isDekontCategory, normalizeDekontKind } from "./dekont";
+import {
+  DEKONT_CATEGORIES,
+  dekontCategoryOf,
+  isDekontCategory,
+  normalizeDekontKind,
+} from "./dekont";
 
-export type FinanceMode = "in" | "out" | "virman" | "debit_note" | "credit_note" | "dekont";
+export type FinanceMode =
+  "in" | "out" | "expense" | "virman" | "debit_note" | "credit_note" | "dekont";
+
+/**
+ * Gider (Masraf) kaydının ödeme biçimi:
+ * - `account`: kasa / bankadan ödendi (tek `cash_movements` satırı, bakiye düşer).
+ * - `deferred`: ödeme yapılmadı, tutar cariye işlendi (kasa bakiyesi değişmez).
+ */
+export type ExpenseSettlement = "account" | "deferred";
 
 /** Veritabanında `cash` olarak saklanan kasa / banka uçları arayüzde `account` adını kullanır. */
 export type FinanceEndpointKind = "account" | "customer" | "supplier";
@@ -30,6 +43,8 @@ export type FinanceEntryValues = {
   party_id: string;
   /** Çıkış kaydında seçilen cari türü; seçim yapılmadıysa `none`. */
   out_party_kind?: FinancePartyKind;
+  /** Gider (Masraf) kaydında ödeme biçimi; boşsa kasa / bankadan ödenmiş sayılır. */
+  expense_settlement?: ExpenseSettlement;
   due_date: string;
   document_no: string;
   amount: string;
@@ -49,10 +64,17 @@ export const TRANSFER_CATEGORY = "Virman";
 export const FALLBACK_CATEGORY = "Diğer";
 /** "Cari yok" seçeneğinin değeri. */
 export const NO_PARTY = "none";
+/**
+ * Cariye işlenen (ödemesiz) giderin saklama biçimi:
+ * `Masraf (Kira): Ocak kirası` — kasa satırı oluşmadığı için gider raporu bu
+ * metinden başlığı ve açıklamayı çözer (bkz. `parseExpenseNote`).
+ */
+export const EXPENSE_NOTE_PREFIX = "Masraf (";
 
 export const FINANCE_MODE_LABELS: Record<FinanceMode, string> = {
   in: "Giriş / Tahsilat / Gelen Havale",
   out: "Çıkış / Gider / Ödeme / Giden Havale",
+  expense: "Gider (Masraf)",
   dekont: "Kasa / Banka Dekontu (Cari Gerekmez)",
   virman: "Virman (Kasa / Banka Transferi)",
   debit_note: "Borç Dekontu (Cari Borçlandırma)",
@@ -66,6 +88,15 @@ export function isNoteMode(mode: FinanceMode) {
 /** Kasa / banka dekontu: cari gerekmez, hesap bakiyesini `cash_movements` değiştirir. */
 export function isDekontMode(mode: FinanceMode) {
   return mode === "dekont";
+}
+
+/**
+ * Gider (Masraf) modu: çıkış modundan farklı olarak gider başlığı korunur,
+ * cari seçimi tek taraflıdır (müşteri **veya** tedarikçi) ve ödeme yapılmadı
+ * seçildiğinde tutar kasa yerine cariye işlenir.
+ */
+export function isExpenseMode(mode: FinanceMode) {
+  return mode === "expense";
 }
 
 export function isCashFlowMode(mode: FinanceMode) {
@@ -161,6 +192,111 @@ export function allowedCategories(mode: FinanceMode, categories: string[]): stri
   const unique = Array.from(new Set(categories.map((c) => c.trim()).filter(Boolean)));
   if (mode === "virman") return [TRANSFER_CATEGORY];
   return unique.filter((c) => c !== TRANSFER_CATEGORY && !isDekontCategory(c));
+}
+
+/**
+ * Gider (Masraf) kaydının kasa / banka ve cari seçimine etki eden alanları.
+ * Bu alanlar dışında hiçbir şey seçimi değiştirmez; böylece aynı form değerleri
+ * hem pencerede hem kaydetme doğrulamasında aynı sonucu verir.
+ */
+export type ExpenseEntryShape = Pick<
+  FinanceEntryValues,
+  "customer_id" | "supplier_id" | "out_party_kind" | "expense_settlement"
+>;
+
+/** Gider kaydının ödeme biçimi; seçim yapılmadıysa kasa / bankadan ödenmiş sayılır. */
+export function expenseSettlement(
+  values: Pick<FinanceEntryValues, "expense_settlement">,
+): ExpenseSettlement {
+  return values.expense_settlement === "deferred" ? "deferred" : "account";
+}
+
+/**
+ * Carisiz gider yalnızca kasadan ödenir: banka / çek / senet hesabı seçilemez,
+ * çünkü carisi olmayan bir gider için havale kanıtı (karşı taraf) yoktur.
+ */
+export function expenseCashOnly(
+  values: Pick<FinanceEntryValues, "customer_id" | "supplier_id" | "out_party_kind">,
+): boolean {
+  return partyKind(values) === "none";
+}
+
+/** Gider kaydı kasa / banka hesabı gerektiriyor mu? Ödemesiz cari giderinde hayır. */
+export function expenseNeedsAccount(values: ExpenseEntryShape): boolean {
+  if (expenseCashOnly(values)) return true;
+  return expenseSettlement(values) === "account";
+}
+
+/** Hesap bu gider kaydında seçilebilir mi? Carisiz giderde yalnızca kasa hesabı. */
+export function expenseAccountAllowed(
+  kind: string | null | undefined,
+  values: Pick<FinanceEntryValues, "customer_id" | "supplier_id" | "out_party_kind">,
+): boolean {
+  return expenseCashOnly(values) ? (kind ?? "") === "cash" : true;
+}
+
+/**
+ * Cariye işlenen (ödemesiz) giderin saklama metni: `Masraf (Kira): Ocak kirası`.
+ * Müşteri hareketinde (`payments.note`) ve tedarikçi düzeltmesinde
+ * (`supplier_balance_adjustments.description`) aynı biçim kullanılır.
+ */
+export function expenseNote(category: string, description?: string | null): string {
+  const title = String(category ?? "").trim() || FALLBACK_CATEGORY;
+  const detail = String(description ?? "").trim();
+  return EXPENSE_NOTE_PREFIX + title + ")" + (detail ? ": " + detail : "");
+}
+
+/** `Masraf (Kira): Ocak kirası` metnini başlık ve açıklamaya ayırır; gider değilse `null`. */
+export function parseExpenseNote(
+  note: string | null | undefined,
+): { title: string; description: string } | null {
+  const text = String(note ?? "").trim();
+  if (!text.startsWith(EXPENSE_NOTE_PREFIX)) return null;
+  const close = text.indexOf(")", EXPENSE_NOTE_PREFIX.length);
+  if (close < 0) return null;
+  const title = text.slice(EXPENSE_NOTE_PREFIX.length, close).trim() || FALLBACK_CATEGORY;
+  const description = text
+    .slice(close + 1)
+    .replace(/^\s*[:\-–—]\s*/, "")
+    .trim();
+  return { title, description };
+}
+
+/** Açıklama boş bırakıldığında yazılan metin: `Kira — ABC Ltd.`. */
+export function expenseAutoDescription(category: string, name?: string | null): string {
+  const title = String(category ?? "").trim() || FALLBACK_CATEGORY;
+  const label = String(name ?? "").trim();
+  return label ? title + " — " + label : title;
+}
+
+/**
+ * Gider (Masraf) kaydının doğrulaması; sorun yoksa `null`.
+ * Hesap listesi verilirse carisiz giderde kasa dışı hesap da reddedilir.
+ */
+export function expenseEntryError(
+  values: FinanceEntryValues,
+  amount: number,
+  accounts: readonly { id: string; kind: string }[] = [],
+): string | null {
+  if (!(Number.isFinite(amount) && amount > 0)) return "Tutar sıfırdan büyük olmalı.";
+  const kind = partyKind(values);
+  if (kind === "customer" && !hasParty(values.customer_id)) {
+    return "Müşteri seçin ya da cari türünü “Yok” yapın.";
+  }
+  if (kind === "supplier" && !hasParty(values.supplier_id)) {
+    return "Tedarikçi seçin ya da cari türünü “Yok” yapın.";
+  }
+  if (!expenseNeedsAccount(values)) return null;
+  if (!hasParty(values.account_id)) {
+    return expenseCashOnly(values)
+      ? "Carisiz giderde kasa seçin; banka havalesi yapılamaz."
+      : "Kasa ya da banka hesabı seçin.";
+  }
+  const chosen = accounts.find((account) => account.id === values.account_id);
+  if (chosen && !expenseAccountAllowed(chosen.kind, values)) {
+    return "Carisiz gider yalnızca kasa hesabından ödenebilir. Cari seçin ya da kasa hesabına geçin.";
+  }
+  return null;
 }
 
 /** Veritabanındaki `cash` ucu arayüzde `account` olarak gösterilir. */
@@ -298,7 +434,8 @@ export function customerRefundLabel(
       : CUSTOMER_REFUND_CASH_CHANNEL;
   const name = String(account?.name ?? "").trim();
   const note = cleanEntryDescription(transfer.description);
-  const detail = note && note !== CUSTOMER_REFUND_CATEGORY && note !== TRANSFER_CATEGORY ? note : "";
+  const detail =
+    note && note !== CUSTOMER_REFUND_CATEGORY && note !== TRANSFER_CATEGORY ? note : "";
   return [CUSTOMER_REFUND_CATEGORY, channel + (name ? " (" + name + ")" : ""), detail]
     .filter(Boolean)
     .join(" - ");

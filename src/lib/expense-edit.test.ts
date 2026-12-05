@@ -7,8 +7,10 @@ import {
   expenseEditMode,
   expenseEditValues,
   expenseReviseArgs,
+  isDeferredExpenseRow,
   type EditableExpenseMovement,
 } from "./expense-edit";
+import { DEFERRED_EXPENSE_REF_TYPE } from "./expense-report";
 import {
   FALLBACK_CATEGORY,
   NO_PARTY,
@@ -50,6 +52,22 @@ describe("gider fişi kilidi", () => {
     expect(expenseEditLocked("payment")).toBe(false);
     expect(expenseEditLocked("supplier_payment")).toBe(false);
     expect(expenseEditLocked("virman_internal")).toBe(false);
+  });
+});
+
+describe("cariye işlenen gider satırı", () => {
+  it("kasa hareketi olmayan gideri tanır", () => {
+    expect(isDeferredExpenseRow(DEFERRED_EXPENSE_REF_TYPE)).toBe(true);
+    expect(isDeferredExpenseRow("  " + DEFERRED_EXPENSE_REF_TYPE + " ")).toBe(true);
+  });
+
+  it("kasa hareketi olan satırları cari kaydı saymaz", () => {
+    expect(isDeferredExpenseRow(null)).toBe(false);
+    expect(isDeferredExpenseRow(undefined)).toBe(false);
+    expect(isDeferredExpenseRow("")).toBe(false);
+    expect(isDeferredExpenseRow("payment")).toBe(false);
+    expect(isDeferredExpenseRow("supplier_payment")).toBe(false);
+    expect(isDeferredExpenseRow("personnel_payment")).toBe(false);
   });
 });
 

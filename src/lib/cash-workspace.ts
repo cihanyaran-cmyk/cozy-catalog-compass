@@ -26,11 +26,15 @@ export function validCashAmount(amount: number) {
     Math.abs(amount * 100 - Math.round(amount * 100)) < 0.00001
   );
 }
-export function expenseCategoryNames(custom: string[]) {
+/**
+ * Gider başlığı listesi: varsayılan başlıklar + kayıtlı özel başlıklar.
+ * Veritabanından `null` / boş başlık gelse bile liste kurulur (`.trim()` hatası yok).
+ */
+export function expenseCategoryNames(custom: readonly (string | null | undefined)[] = []) {
   return [
     ...new Set([
       ...DEFAULT_EXPENSE_CATEGORIES,
-      ...custom.map((name) => name.trim()).filter(Boolean),
+      ...custom.map((name) => String(name ?? "").trim()).filter(Boolean),
     ]),
   ];
 }
@@ -128,9 +132,7 @@ export function periodTotals(lines: readonly LedgerLine[]) {
 export function runningBalances(lines: readonly LedgerLine[], opening = 0) {
   const result = new Map<string, number>();
   let running = money(opening);
-  for (const line of [
-    ...lines,
-  ].filter((line) => !line.cancelled_at).sort(ledgerAscending)) {
+  for (const line of [...lines].filter((line) => !line.cancelled_at).sort(ledgerAscending)) {
     running = money(running + signedAmount(line));
     result.set(line.id, running);
   }

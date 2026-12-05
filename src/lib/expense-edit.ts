@@ -14,7 +14,7 @@
  */
 import { expenseCategoryNames } from "./cash-workspace";
 import { isDekontCategory } from "./dekont";
-import { expenseDate } from "./expense-report";
+import { DEFERRED_EXPENSE_REF_TYPE, expenseDate } from "./expense-report";
 import {
   FALLBACK_CATEGORY,
   NO_PARTY,
@@ -29,12 +29,14 @@ import { isPayrollCashRef } from "./payroll";
 /** Düzeltme / iptal için gereken kasa hareketi alanları. */
 export type EditableExpenseMovement = {
   id: string;
-  account_id: string;
-  direction: string;
+  /** Hesap silinmiş / boş gelirse düzeltme reddedilir, ekran çökmez. */
+  account_id?: string | null;
+  direction?: string | null;
   category?: string | null;
-  amount: number | string;
+  amount?: number | string | null;
   description?: string | null;
-  created_at: string;
+  /** Boş veya geçersiz gelse de tarih yardımcıları çökmez. */
+  created_at?: string | null;
   cancelled_at?: string | null;
   ref_type?: string | null;
   supplier_id?: string | null;
@@ -60,6 +62,12 @@ export type ExpenseCancelArgs = ExpenseReviseArgs & { _cancel: true };
 
 const text = (value: string | null | undefined) => String(value ?? "").trim();
 
+/** Tutar alanı boş / bozuk geldiğinde `0` (veritabanı kendi doğrulamasını yapar). */
+const finiteAmount = (value: number | string | null | undefined) => {
+  const amount = Number(value ?? 0);
+  return Number.isFinite(amount) ? amount : 0;
+};
+
 /**
  * Bu kasa satırı personel / ortak bordro satırı mı?
  * Evet ise düzenleme ve silme düğmeleri kilitlidir.
@@ -68,9 +76,22 @@ export function expenseEditLocked(refType?: string | null): boolean {
   return isPayrollCashRef(refType);
 }
 
+/**
+ * Kasa hareketi olmayan gider satırı mı? “Ödeme yapılmadı (cariye işle)”
+ * seçilerek kaydedilen giderler kasa / banka bakiyesini değiştirmez: tutar
+ * cariye işlenir (`payments` / `supplier_balance_adjustments`) ve not
+ * `Masraf (Başlık): açıklama` olur. `revise_cash_movement` ile düzeltilemez ve
+ * bu ekrandan silinemez; düzeltme cari ekranından yapılır.
+ */
+export function isDeferredExpenseRow(refType?: string | null): boolean {
+  return text(refType) === DEFERRED_EXPENSE_REF_TYPE;
+}
+
 /** Gider fişi hangi modda düzenlenir? Banka masrafı dekontu ise dekont modunda. */
-export function expenseEditMode(movement: Pick<EditableExpenseMovement, "category">): FinanceMode {
-  return isDekontCategory(movement.category) ? "dekont" : "out";
+export function expenseEditMode(
+  movement?: Pick<EditableExpenseMovement, "category"> | null,
+): FinanceMode {
+  return isDekontCategory(movement?.category) ? "dekont" : "out";
 }
 
 /**
@@ -85,7 +106,7 @@ export function expenseEditValues(movement: EditableExpenseMovement): FinanceEnt
   const amount = Number(movement.amount ?? 0);
   const base: FinanceEntryValues = {
     mode: expenseEditMode(movement),
-    account_id: movement.account_id,
+    account_id: text(movement.account_id),
     direction: "out",
     category: text(movement.category),
     amount: Number.isFinite(amount) ? String(amount) : "",
@@ -121,9 +142,9 @@ export function expenseReviseArgs(
   const document = text(values.document_no) || text(movement.document_no);
   return {
     _id: movement.id,
-    _account: text(values.account_id) || movement.account_id,
+    _account: text(values.account_id) || text(movement.account_id),
     _direction: values.direction === "in" ? "in" : "out",
-    _amount: Number(values.amount),
+    _amount: finiteAmount(values.amount),
     _category: category,
     _description: text(values.description) || category,
     ...(supplier ? { _supplier: supplier } : {}),
@@ -143,9 +164,9 @@ export function expenseCancelArgs(movement: EditableExpenseMovement): ExpenseCan
   const document = text(movement.document_no);
   return {
     _id: movement.id,
-    _account: movement.account_id,
+    _account: text(movement.account_id),
     _direction: movement.direction === "in" ? "in" : "out",
-    _amount: Number(movement.amount ?? 0),
+    _amount: finiteAmount(movement.amount),
     _category: text(movement.category) || FALLBACK_CATEGORY,
     _description: text(movement.description),
     _cancel: true,
@@ -161,11 +182,11 @@ export function expenseCancelArgs(movement: EditableExpenseMovement): ExpenseCan
  * (dekont kaydı kendi kapalı listesini kullanır, bkz. `allowedCategories`).
  */
 export function expenseEditCategories(
-  custom: readonly string[],
+  custom: readonly (string | null | undefined)[] | null | undefined,
   current?: string | null,
 ): string[] {
   const own = text(current);
-  return expenseCategoryNames([...custom, isDekontCategory(own) ? "" : own]).filter(
+  return expenseCategoryNames([...(custom ?? []), isDekontCategory(own) ? "" : own]).filter(
     (name) => name !== TRANSFER_CATEGORY && !isDekontCategory(name),
   );
 }

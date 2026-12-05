@@ -8,6 +8,11 @@
  * dekontlar (açılış/devir, virman, kasa sayım düzeltmesi). Ortak ödemeleri
  * (`partner_payment`) de standart işletme gideri toplamına ve listesine girmez;
  * gizlilik gereği yalnızca yöneticiye ayrı bilgi satırı olarak gösterilir.
+ *
+ * “Ödeme yapılmadı (cariye işle)” seçilerek kaydedilen giderler kasa satırı
+ * oluşturmaz: tutar cariye işlenir ve notu `Masraf (Başlık): açıklama` olur.
+ * Bu satırlar `deferredExpenseRowsOf` ile okunur; her gider tek kaynaktan
+ * geldiği için toplamda tam olarak bir kez sayılır.
  */
 import {
   CUSTOMER_REFUND_CATEGORY,
@@ -15,9 +20,25 @@ import {
   SUPPLIER_PAYMENT_CATEGORY,
   TRANSFER_CATEGORY,
   cleanEntryDescription,
+  parseExpenseNote,
 } from "./finance-entry";
 import { NON_OPERATING_DEKONT_CATEGORIES } from "./dekont";
+import { safeDate } from "./format";
 import { PAYROLL_SCOPES } from "./payroll";
+
+/** Gün metni biçimi (`YYYY-AA-GG`); bozuk değerler bu kalıpla elenir. */
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * İstanbul günü. `en-CA` kısa tarih biçimi `YYYY-AA-GG` üretir; ortam biçimi
+ * farklı dönerse (tam ICU olmayan tarayıcı) sonuç `ISO_DAY` ile doğrulanır.
+ */
+const istanbulDay = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Europe/Istanbul",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
 
 /** Rapora giren kasa hareketi (sorgu `cash_accounts(name)` ilişkisini de getirir). */
 export type ExpenseMovement = {
@@ -26,11 +47,16 @@ export type ExpenseMovement = {
   category: string | null;
   amount: number | string;
   description?: string | null;
-  created_at: string;
+  /** Veritabanı alanı; boş/bozuk gelse de tarih yardımcıları çökmez. */
+  created_at?: string | null;
   cancelled_at?: string | null;
   ref_type?: string | null;
   ref_id?: string | null;
-  cash_accounts?: { name: string | null } | null;
+  /**
+   * İlişkili hesap. PostgREST `cash_accounts(name)` ilişkisini nesne ya da dizi
+   * olarak döndürebilir; okuma `toExpenseRow` içinde tek noktadan güvenli yapılır.
+   */
+  cash_accounts?: { name: string | null } | { name: string | null }[] | null;
 };
 
 /** Hareketin karşı ucundaki cari türü; cari yoksa `null`. */
@@ -50,7 +76,22 @@ export type ExpenseRow = {
    * bordro ekranından iptal edilebilirler (bkz. `expense-edit`).
    */
   refType?: string | null;
+  /**
+   * Giderin kaynağı: `account` = kasa / banka çıkışı (fiş bu ekrandan düzeltilir),
+   * `deferred` = ödeme yapılmadı, tutar cariye işlendi (kasa satırı yoktur; kayıt
+   * cari ekranından düzeltilir).
+   */
+  source?: ExpenseRowSource;
 };
+
+/** Gider satırının kaynağı. */
+export type ExpenseRowSource = "account" | "deferred";
+
+/** Ödemesiz cari giderinin fiş listesindeki hesap etiketi (kasa satırı yoktur). */
+export const DEFERRED_EXPENSE_ACCOUNT = "Cariye işlendi";
+
+/** Ödemesiz cari giderinin kayıt türü; bu ekranda düzenlenemez (kasa hareketi değildir). */
+export const DEFERRED_EXPENSE_REF_TYPE = "expense_deferred";
 
 export type ExpenseGroup = { title: string; count: number; total: number };
 
@@ -144,10 +185,23 @@ export function expenseTitle(
 
 /** Hareketin İstanbul günü; geçersiz tarihte boş metin döner. */
 export function expenseDate(iso: string | null | undefined): string {
-  if (!iso) return "";
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) return "";
-  return parsed.toLocaleDateString("en-CA", { timeZone: "Europe/Istanbul" });
+  const parsed = safeDate(iso);
+  if (!parsed) return "";
+  const day = istanbulDay.format(parsed);
+  return ISO_DAY.test(day) ? day : "";
+}
+
+/**
+ * Güvenli gün metni (`YYYY-AA-GG`): `null`, `undefined` ve kısa/bozuk
+ * değerlerde boş metin döner; `.slice()` çağrısı hiçbir zaman çökmez.
+ */
+export function expenseDay(value: string | null | undefined): string {
+  return String(value ?? "").slice(0, 10);
+}
+
+/** Geçerli bir gün metni mi (`YYYY-AA-GG`)? */
+export function isExpenseDay(value: string | null | undefined): boolean {
+  return ISO_DAY.test(expenseDay(value));
 }
 
 /** Gün (YYYY-AA-GG) seçilen aralıkta mı? Boş sınır sınırsız sayılır. */
@@ -158,19 +212,33 @@ export function withinRange(date: string, from?: string | null, to?: string | nu
   return true;
 }
 
+/**
+ * İlişkili kasa/banka hesabının adı.
+ *
+ * PostgREST `cash_accounts(name)` ilişkisini tekil nesne ya da (ilişki tekilliği
+ * garanti değilse) dizi olarak döndürebilir; ayrıca hesap silinmişse `null`
+ * gelir. Her durumda metin döner: `row.account` fiş listesinde güvenle yazılır.
+ */
+function accountNameOf(value: unknown): string {
+  const first = Array.isArray(value) ? value[0] : value;
+  const name = (first as { name?: string | null } | null | undefined)?.name;
+  return String(name ?? "").trim();
+}
+
 /** Tek hareketi rapor satırına çevirir. */
 export function toExpenseRow(
   movement: ExpenseMovement,
   counterpart: ExpenseCounterpart = null,
 ): ExpenseRow {
   return {
-    id: movement.id,
+    id: String(movement.id ?? ""),
     date: expenseDate(movement.created_at),
     title: expenseTitle(movement, counterpart),
-    account: movement.cash_accounts?.name ?? "",
+    account: accountNameOf(movement.cash_accounts),
     description: cleanEntryDescription(movement.description),
     amount: roundMoney(Number(movement.amount)),
-    refType: (movement.ref_type ?? "").trim() || null,
+    refType: String(movement.ref_type ?? "").trim() || null,
+    source: "account",
   };
 }
 
@@ -188,6 +256,63 @@ export function expenseRowsOf(
     .map((movement) => toExpenseRow(movement, counterpartOf(movement)))
     .filter((row) => isOperatingExpenseTitle(row.title))
     .filter((row) => withinRange(row.date, range.from, range.to))
+    .sort((a, b) => b.date.localeCompare(a.date) || a.title.localeCompare(b.title, "tr"));
+}
+
+/** Cariye işlenen (ödemesiz) gider kaydı: müşteri `payments` ya da tedarikçi düzeltmesi. */
+export type ExpenseDeferredRecord = {
+  id?: string | null;
+  amount?: number | string | null;
+  /** `payments.note` ya da `supplier_balance_adjustments.description` alanı. */
+  description?: string | null;
+  created_at?: string | null;
+};
+
+/**
+ * Ödemesiz gider kaydını rapor satırına çevirir.
+ *
+ * Yalnızca `Masraf (Başlık): açıklama` biçimindeki kayıtlar gider sayılır; diğer
+ * cari hareketleri (tahsilat, iade, dekont, avans) rapora girmez. Böylece kasa
+ * satırı olmayan gider de toplamda tam olarak bir kez görünür.
+ */
+export function toDeferredExpenseRow(record: ExpenseDeferredRecord): ExpenseRow | null {
+  const parsed = parseExpenseNote(record.description);
+  if (!parsed) return null;
+  return {
+    id: String(record.id ?? ""),
+    date: expenseDate(record.created_at),
+    title: parsed.title,
+    account: DEFERRED_EXPENSE_ACCOUNT,
+    description: parsed.description,
+    amount: roundMoney(Number(record.amount)),
+    refType: DEFERRED_EXPENSE_REF_TYPE,
+    source: "deferred",
+  };
+}
+
+/** Cariye işlenen gider satırları: başlık ve tarih aralığı süzülür, tarihe göre sıralanır. */
+export function deferredExpenseRowsOf(
+  records: ExpenseDeferredRecord[],
+  range: { from?: string | null; to?: string | null } = {},
+): ExpenseRow[] {
+  const rows: ExpenseRow[] = [];
+  for (const record of records) {
+    const row = toDeferredExpenseRow(record);
+    if (!row) continue;
+    if (!isOperatingExpenseTitle(row.title)) continue;
+    if (!withinRange(row.date, range.from, range.to)) continue;
+    rows.push(row);
+  }
+  return rows.sort((a, b) => b.date.localeCompare(a.date) || a.title.localeCompare(b.title, "tr"));
+}
+
+/**
+ * Gider kaynaklarını (kasa fişleri + cariye işlenenler) tek listeye indirger.
+ * Her kayıt yalnızca bir kaynaktan geldiği için toplam çift sayılmaz.
+ */
+export function mergeExpenseRows(...groups: ExpenseRow[][]): ExpenseRow[] {
+  return groups
+    .flat()
     .sort((a, b) => b.date.localeCompare(a.date) || a.title.localeCompare(b.title, "tr"));
 }
 

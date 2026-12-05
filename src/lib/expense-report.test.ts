@@ -7,22 +7,32 @@ import {
 } from "./finance-entry";
 import { DEKONT_FALLBACK_CATEGORY, DEKONT_KIND_CATEGORIES } from "./dekont";
 import {
+  DEFERRED_EXPENSE_ACCOUNT,
+  DEFERRED_EXPENSE_REF_TYPE,
   PARTNER_PAYMENT_CATEGORY,
   PARTNER_PAYMENT_REF_TYPE,
   PERSONNEL_EXPENSE_CATEGORY,
+  deferredExpenseRowsOf,
   expenseDate,
+  expenseDay,
   expenseRowsOf,
   expenseSharePercent,
   expenseTitle,
   expenseTotalOfTitle,
   expenseTotals,
   groupExpenses,
+  isExpenseDay,
   isExpenseRow,
   isOperatingExpenseTitle,
   isPartnerPayment,
+  mergeExpenseRows,
   partnerPaymentRowsOf,
+  toDeferredExpenseRow,
+  toExpenseRow,
   withinRange,
+  type ExpenseDeferredRecord,
   type ExpenseMovement,
+  type ExpenseRow,
 } from "./expense-report";
 
 const movement = (over: Partial<ExpenseMovement> = {}): ExpenseMovement => ({
@@ -291,5 +301,162 @@ describe("tarih yardımcıları", () => {
   it("geçersiz tarihte boş metin döner", () => {
     expect(expenseDate(null)).toBe("");
     expect(expenseDate("bozuk")).toBe("");
+  });
+});
+
+describe("bozuk / eksik veri dayanıklılığı", () => {
+  it("expenseDate ve expenseDay bozuk tarihte çökmez", () => {
+    expect(expenseDate(undefined)).toBe("");
+    expect(expenseDate("")).toBe("");
+    expect(expenseDate("2026-13-45")).toBe("");
+    expect(expenseDay(null)).toBe("");
+    expect(expenseDay(undefined)).toBe("");
+    expect(expenseDay("")).toBe("");
+    // Eskiden doğrudan `.slice()` çağrıldığı için null tarih çökertiyordu.
+    expect(() => expenseDay(null)).not.toThrow();
+  });
+
+  it("expenseDay ISO gününü kısaltır, isExpenseDay doğrular", () => {
+    expect(expenseDay("2026-01-15T09:00:00.000Z")).toBe("2026-01-15");
+    expect(expenseDay("2026-01-15")).toBe("2026-01-15");
+    expect(isExpenseDay("2026-01-15")).toBe(true);
+    expect(isExpenseDay("2026-01-15T09:00:00.000Z")).toBe(true);
+    expect(isExpenseDay("bozuk")).toBe(false);
+    expect(isExpenseDay(null)).toBe(false);
+    expect(isExpenseDay("")).toBe(false);
+  });
+
+  it("hesap ilişkisi null, nesne veya dizi gelse de hesap adı metin olur", () => {
+    expect(toExpenseRow(movement({ cash_accounts: null })).account).toBe("");
+    expect(toExpenseRow(movement({ cash_accounts: { name: null } })).account).toBe("");
+    expect(toExpenseRow(movement({ cash_accounts: { name: "  Kasa  " } })).account).toBe("Kasa");
+    expect(toExpenseRow(movement({ cash_accounts: [{ name: "Banka" }] })).account).toBe("Banka");
+    expect(toExpenseRow(movement({ cash_accounts: [] })).account).toBe("");
+  });
+
+  it("eksik alanlı hareketi okunabilir satıra çevirir", () => {
+    const row = toExpenseRow({
+      id: "eksik",
+      direction: "out",
+      category: null,
+      amount: "tutar-yok",
+      description: null,
+      created_at: null,
+    });
+
+    expect(row.id).toBe("eksik");
+    expect(row.date).toBe("");
+    expect(row.title).toBe(FALLBACK_CATEGORY);
+    expect(row.account).toBe("");
+    expect(row.description).toBe("");
+    expect(row.amount).toBe(0);
+    expect(row.refType).toBeNull();
+    // Tutar NaN olsa da toplamlar bozulmaz.
+    expect(Number.isNaN(expenseTotals([row]).total)).toBe(false);
+    expect(expenseTotals([row]).total).toBe(0);
+  });
+
+  it("tarihi okunamayan hareketi listeye almaz", () => {
+    const rows = expenseRowsOf(
+      [
+        movement({ id: "tarihsiz", created_at: null }),
+        movement({ id: "bozuk", created_at: "bozuk-tarih" }),
+        movement({ id: "gecerli" }),
+      ],
+      () => null,
+      { from: "2026-01-01", to: "2026-01-31" },
+    );
+
+    expect(rows.map((row) => row.id)).toEqual(["gecerli"]);
+  });
+});
+
+describe("cariye işlenen gider satırları", () => {
+  /** Müşteri `payments.note` ya da tedarikçi düzeltmesi metni; kasa satırı yoktur. */
+  const deferred = (over: Partial<ExpenseDeferredRecord> = {}): ExpenseDeferredRecord => ({
+    id: "d-1",
+    amount: 500,
+    description: "Masraf (Kira): Ocak kirası",
+    created_at: "2026-01-15T09:00:00.000Z",
+    ...over,
+  });
+
+  it("gider notunu okunabilir satıra çevirir", () => {
+    const row = toDeferredExpenseRow(deferred()) as ExpenseRow;
+
+    expect(row.title).toBe("Kira");
+    expect(row.description).toBe("Ocak kirası");
+    expect(row.amount).toBe(500);
+    expect(row.date).toBe(expenseDate("2026-01-15T09:00:00.000Z"));
+    // Kasa / banka hareketi yoktur: hesap etiketi bunu açıkça söyler.
+    expect(row.account).toBe(DEFERRED_EXPENSE_ACCOUNT);
+    expect(row.refType).toBe(DEFERRED_EXPENSE_REF_TYPE);
+    expect(row.source).toBe("deferred");
+  });
+
+  it("gider notu olmayan cari hareketlerini satıra çevirmez", () => {
+    expect(toDeferredExpenseRow(deferred({ description: "Tahsilat — Ahmet" }))).toBeNull();
+    expect(toDeferredExpenseRow(deferred({ description: "Borç Dekontu" }))).toBeNull();
+    expect(toDeferredExpenseRow(deferred({ description: "Masraf (Kira" }))).toBeNull();
+    expect(toDeferredExpenseRow(deferred({ description: null }))).toBeNull();
+  });
+
+  it("kasa fişlerini account kaynağıyla işaretler", () => {
+    const row = expenseRowsOf([movement()])[0] as ExpenseRow;
+
+    expect(row.source).toBe("account");
+    expect(row.account).toBe("Merkez Kasa");
+  });
+
+  it("tarih aralığı ve gider başlığı süzgecini uygular", () => {
+    const rows = deferredExpenseRowsOf(
+      [
+        deferred({ id: "ocak", description: "Masraf (Kira): Ocak" }),
+        deferred({
+          id: "subat",
+          description: "Masraf (Kira): Şubat",
+          created_at: "2026-02-10T09:00:00.000Z",
+        }),
+        // Cari hareketi başlıkları gider sayılmaz.
+        deferred({ id: "tedarikci", description: "Masraf (Tedarikçi ödemesi): Ocak" }),
+        // Gider notu olmayan kayıtlar hiç okunmaz.
+        deferred({ id: "tahsilat", description: "Tahsilat" }),
+      ],
+      { from: "2026-01-01", to: "2026-01-31" },
+    );
+
+    expect(rows.map((row) => row.id)).toEqual(["ocak"]);
+  });
+
+  it("kasa fişini ve cari kaydını tek listede, çift saymadan birleştirir", () => {
+    const accountRows = expenseRowsOf([movement({ id: "kasa", amount: 1000 })], () => null, {
+      from: "2026-01-01",
+      to: "2026-01-31",
+    });
+    const cariRows = deferredExpenseRowsOf([deferred({ id: "cari", amount: 500 })], {
+      from: "2026-01-01",
+      to: "2026-01-31",
+    });
+
+    const rows = mergeExpenseRows(accountRows, cariRows);
+
+    expect(rows.map((row) => row.id).sort()).toEqual(["cari", "kasa"]);
+    // Her gider tek kaynaktan geldiği için toplam 1.500, kayıt sayısı 2 olur.
+    expect(expenseTotals(rows)).toEqual({ count: 2, total: 1500 });
+    expect(groupExpenses(rows)).toEqual([{ title: "Kira", count: 2, total: 1500 }]);
+    // Aynı satırlar tekrar birleştirilse de çoğalmaz.
+    expect(mergeExpenseRows(rows)).toHaveLength(2);
+  });
+
+  it("tarihe göre yeniden eskiye, eşit tarihte başlığa göre sıralar", () => {
+    const rows = mergeExpenseRows(
+      expenseRowsOf([movement({ id: "eski", created_at: "2026-01-10T09:00:00.000Z" })]),
+      deferredExpenseRowsOf([
+        deferred({ id: "yeni", description: "Masraf (Elektrik): Ocak" }),
+        deferred({ id: "ayni-gun", description: "Masraf (Kira): Aynı gün" }),
+      ]),
+    );
+
+    expect(rows.map((row) => row.id)).toEqual(["yeni", "ayni-gun", "eski"]);
   });
 });

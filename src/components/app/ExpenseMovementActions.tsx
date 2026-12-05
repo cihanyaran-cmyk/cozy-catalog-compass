@@ -20,6 +20,7 @@ import {
   expenseEditLocked,
   expenseEditValues,
   expenseReviseArgs,
+  isDeferredExpenseRow,
   type EditableExpenseMovement,
 } from "@/lib/expense-edit";
 import { expenseDate } from "@/lib/expense-report";
@@ -106,6 +107,12 @@ export function ExpenseMovementActions({
   });
 
   if (!hasRole("accounting")) return null;
+
+  /**
+   * Ödeme yapılmadan cariye işlenen giderin kasa / banka hareketi yoktur:
+   * düzenleme ve iptal cari ekranından yapılır (bkz. `isDeferredExpenseRow`).
+   */
+  if (isDeferredExpenseRow(refType)) return null;
 
   /** Rapor listesi, toplam kartları ve kategori dağılımı aynı sorgudan beslenir. */
   async function refreshReport() {
