@@ -59,6 +59,14 @@ use the editor.
 - Partner records (`personnel.kind = 'partner'`) are admin-only in both RLS and the page guard while personnel stays behind the `accounting` role, and partner names are never written into cash movement descriptions (the cash screen is broadly readable) — keeps shareholder debt private.
 - Personnel and partner cards are removed only through the role-checked `delete_personnel` function (partner → `admin`, personnel → `accounting`), which refuses while any non-cancelled accrual or movement exists and otherwise cascades cancelled rows into the audit log — keeps balances and statements traceable instead of silently dropping history.
 
+## VISION.md ve Oturum Devamlılığı
+
+- Proje kökündeki `VISION.md` bağlayıcı "Proje Anayasası ve Kurumsal Grup ERP Yol Haritası"dır; her yeni göreve başlamadan önce okunur.
+- **Her görev sonunda** (kod/şema/ekran işi bittiğinde) `VISION.md` içindeki ilgili maddeler güncellenir: tamamlanan iş `[ ]` → `[x]`, yeni iş kalemleri aynı formatta eklenir.
+- Aynı görevde `VISION.md` sonundaki **"Son Kaldığımız Nokta"** notu yenilenir (tamamlanan iş, açık riskler, sıradaki adım) — böylece yeni oturum kaldığı yerden devam eder.
+- `VISION.md` "Temel Muhasebe ve Mimari Kurallar" maddeleri (tahakkuk/nakit ayrımı, net tutar esası, carisiz giderde yalnızca kasa, ortak gizliliği, Lovable senkronu) iş kurallarının üstündedir; aykırı çözüm uygulanmaz.
+- `VISION.md` güncellemesi Lovable bloğunu etkilemez: `supabase/migrations/` ve `drizzle/` yine elle düzenlenmez, yeni şema değişiklikleri `sql/` klasörüne yazılır.
+
 ## Performans ve Ölçeklenebilirlik Kuralları
 
 Bu kurallar on binlerce sipariş, cari ve kasa hareketiyle çalışacak şekilde kalıcıdır; yeni ekranlar ve düzenlemeler bu kurallara uymak zorundadır.

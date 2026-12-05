@@ -1,0 +1,86 @@
+# VISION.md — Proje Anayasası ve Kurumsal Grup ERP Yol Haritası
+
+Bu dosya projenin **kalıcı anayasasıdır**. Her yeni görev, ekran veya şema değişikliği buradaki muhasebe ve mimari kurallara uymak zorundadır. Kurallar `roadmap.md` ile çelişirse bu dosya esastır; Lovable'ın yönettiği alanlarda (`supabase/migrations/`, `drizzle/`) ise `AGENTS.md` içindeki Lovable kuralları üstündür.
+
+Amaç: CA Mağaza Takip'i tek mağaza ön muhasebesinden **çok şirketli kurumsal grup ERP** ve **ulusal marka** yapısına, veri ve bakiye tutarlılığını hiç bozmadan taşımak.
+
+---
+
+## 1. Temel Muhasebe ve Mimari Kurallar (Anayasa)
+
+> Bu maddeler tartışmaya kapalıdır. Yeni özellikler bu maddelere göre tasarlanır; aykırı çözüm kabul edilmez.
+
+### 1.1 Tahakkuk ile nakit hareketi kesin ayrıştırılır (çift sayım yok)
+- **Tahakkuk katmanı:** fatura / fiş / maliyet / gider kaydı. Cari borç-alacak, kâr-zarar ve maliyet burada oluşur.
+- **Nakit katmanı:** kasa ve banka hareketi. Yalnızca gerçek para giriş-çıkışı burada yazılır.
+- Aynı işlem **hem tahakkuk hem nakit** olarak iki kez gelir/gider sayılmaz. Tahakkuk kaydı ödeme yapıldığında "kapandı" bilgisini taşır, nakit defterine ikinci kez gelir yazmaz.
+- Cari hareket ile kasa/banka hareketi arasındaki bağ, işlem içi referans alanıyla (`ref_type` / `ref_id`) kurulur; serbest metin eşleştirmesi yapılmaz.
+- Bakiye, stok ve cari etkileri **yalnızca rol kontrollü veritabanı fonksiyonu/trigger** içinde yazılır; istemci kodunda bakiye hesaplanıp kaydedilmez.
+
+### 1.2 Net tutar esası
+- Kâr/zarar, ciro, cari bakiye ve raporlarda **ham ara toplam değil, iskonto düşülmüş net tutar** esastır.
+- İskonto, vade farkı ve KDV ayrı alanlarda tutulur; hiçbir toplamda çift uygulanmaz veya atlanmaz.
+- Liste ve ekstre toplamları görünen filtreye göre hesaplanır; iptal edilmiş belgeler toplamlardan düşürülür.
+
+### 1.3 Gider ödeme kanalları
+- **Carisiz (cari seçilmemiş) giderde banka havalesi yapılamaz.** Ödeme yalnızca **Kasa** üzerinden yapılabilir; banka seçeneği arayüzde ve veritabanı kontrolünde reddedilir.
+- **Carili giderde** iki akış geçerlidir:
+  1. **Vadeli (cariye işle):** yalnızca tahakkuk oluşur, cari borç artar, nakit defterine kayıt düşmez; ödeme sonradan cari tahsilat/ödeme hareketiyle yapılır.
+  2. **Banka/Kasa ödemeli:** tahakkuk ile birlikte seçilen kasa veya banka hesabından tek işlemde nakit çıkışı yazılır.
+- Gider fişi düzenleme/silmede bakiye ve nakit hareketi birlikte düzeltilir; yarım kalmış kayıt oluşmaz.
+
+### 1.4 Ortak ödemeleri ve şirket bazlı gizlilik
+- Ortaklara ait borç, alacak, kâr payı ve ödemeler **yalnızca yönetici** tarafından görülür.
+- Gizlilik iki katmanda korunur: **RLS politikaları** + sayfa/rota rol koruması. Yalnızca arayüzü gizlemek yeterli sayılmaz.
+- Ortak isimleri, geniş okunabilirliği olan kasa ekranı açıklamalarına yazılmaz; kasa satırları modülden düzeltilir.
+- Çok şirketli yapıya geçildiğinde bu ayrım şirket bazına genişler: bir şirketin verisi, o şirkete yetkili olmayan rol ve kullanıcıya hiçbir sorguda dönmez.
+
+### 1.5 Lovable senkronu korunur
+- `supabase/migrations/` ve `drizzle/` **elle düzenlenmez** (Lovable yönetir).
+- Yeni şema değişiklikleri, fonksiyonlar ve politikalar proje kökündeki **`sql/`** klasörüne anlamlı isimli bir `.sql` dosyası olarak yazılır (mevcut örnekler: `sql/finance-expense-admin.sql`, `sql/personel-ortak-takip.sql`) ve Supabase SQL Editor'de çalıştırılır.
+- Yayınlanmış git geçmişi yeniden yazılmaz (force push, rebase/amend/squash yok); bağlı dal her zaman çalışır durumda bırakılır.
+
+---
+
+## 2. Tamamlanan Modüller ([x] işaretli)
+
+- [x] **Ön Muhasebe Çekirdeği:** 3 sütunlu Kasa / Banka / Ekstre defteri (Giren | Çıkan | Yürüyen Bakiye + Devreden Bakiye + kronolojik sıra), Virman, Kasa/Banka Dekontu.
+- [x] **Carili & Peşin Gider (Masraf) Tahakkuk Sistemi** ve **İşletme Giderleri (Masraf) Raporu** (fiş bazlı düzenle/sil destekli).
+- [x] **Personel Takibi** (`/personel-takip`) ve **Yönetici Gizli Ortaklar** (`/ortaklar`) modülü.
+- [x] **Yönetici Bilanço & 2 Katmanlı Kâr/Zarar Kokpiti** (Gerçekleşen Kâr + Bekleyen Sipariş Kâr Projeksiyonu + Varlık/Borç Bilançosu) ve Dönem Satış/Alacak Özeti.
+- [x] **Tedarikçi Toplam Borç** ve **Müşteri Net Sipariş/Ödeme Fark** özetleri.
+
+---
+
+## 3. Sıradaki Kurumsal ERP & Ulusal Marka Yol Haritası ([ ] işaretli)
+
+- [ ] **Aşama 2 — Çok Şirketli Grup & Üretim Ortaklıkları (Multi-Company)**
+  Ana marka ve ortak olunan üretim şirketleri (İskelet, Döşeme, Cila vb.) için `companies` yapısı; hisse oranı (%); üst menü şirket seçici; şirket bazlı ve hisse paylı konsolide grup bilançosu; şirketler arası ticaret (inter-company).
+
+- [ ] **Aşama 3 — Mobilya Üretim & MRP (Malzeme İhtiyaç Planlaması)**
+  Ürün ağaçları / reçeteler (BOM — iskelet, sünger dansite/m³, kumaş metre + fire, ayak, cila, işçilik); hammadde stok düşümü; eksik malzeme için otomatik satın alma talebi; atölye istasyon takibi; gerçek reçete maliyeti.
+
+- [ ] **Aşama 4 — Ulusal Bayilik (B2B) & Çoklu Fiyat Listesi**
+  Perakende Mağaza, Bayi Toptan (B2B) ve E-Ticaret fiyat katmanları; bayi kredi/teminat limiti; bayi sipariş portalı; sevkiyat ve kurulum planlama.
+
+- [ ] **Aşama 5 — E-Ticaret Entegrasyonu & Satış Sonrası Hizmet (SSH / Garanti)**
+  Web/pazaryeri sipariş akışı; stok rezervasyonu; barkod/sipariş numaralı garanti ve yedek parça servis takibi.
+
+---
+
+## 4. Oturum Devamlılığı Kuralı
+
+- Her büyük özellik tamamlandığında bu dosyadaki **ilgili kutucuk `[x]` olarak güncellenir** (yeni iş kalemleri aynı formatta eklenir).
+- Aynı görevde en alttaki **"Son Kaldığımız Nokta"** notu yenilenir: tamamlanan iş, açık kalan riskler ve sıradaki adım yazılır.
+- Yeni bir özellik başlatılmadan önce bu dosya okunur; özellik "1. Temel Muhasebe ve Mimari Kurallar" maddelerine aykırı tasarlanamaz.
+- `AGENTS.md` içindeki `VISION.md ve Oturum Devamlılığı` bölümü bu kuralı bağlayıcı hale getirir.
+
+---
+
+## Son Kaldığımız Nokta
+
+**Tarih:** 5 Aralık 2026
+
+- **Tamamlanan:** Ön muhasebe çekirdeği (kasa/banka/ekstre, virman, dekont), carili & peşin gider tahakkuku ve masraf raporu, personel takibi + yönetici gizli ortaklar, yönetici bilanço & 2 katmanlı kâr/zarar kokpiti, tedarikçi toplam borç / müşteri net fark özetleri.
+- **Açık doğrulama:** `sql/personel-ortak-takip.sql` betiğinin gerçek veritabanında (Supabase SQL Editor) çalıştırılıp oturumlu uçtan uca kontrol edilmesi.
+- **Sıradaki adım:** **Aşama 2 — Çok Şirketli Grup & Üretim Ortaklıkları**. İlk iş kalemi `companies` yapısı (şirket adı, hisse oranı %, varsayılan şirket) ve mevcut tabloların `company_id` ile şirket bazına bağlanması; gizlilik RLS + rol korumasıyla kurulacak, şema değişikliği `sql/` klasörüne yazılacak.
