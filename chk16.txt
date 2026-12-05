@@ -1,0 +1,16 @@
+﻿--- files left ---
+
+--- DEFERRED api ---
+14: * Bu satırlar `deferredExpenseRowsOf` ile okunur; her gider tek kaynaktan
+84: source?: ExpenseRowSource;
+88: export type ExpenseRowSource = "account" | "deferred";
+91: export const DEFERRED_EXPENSE_ACCOUNT = "Cariye işlendi";
+94: export const DEFERRED_EXPENSE_REF_TYPE = "expense_deferred";
+241: source: "account",
+278: export function toDeferredExpenseRow(record: ExpenseDeferredRecord): ExpenseRow | null {
+285: account: DEFERRED_EXPENSE_ACCOUNT,
+288: refType: DEFERRED_EXPENSE_REF_TYPE,
+289: source: "deferred",
+294: export function deferredExpenseRowsOf(
+300: const row = toDeferredExpenseRow(record);
+313: export function mergeExpenseRows(...groups: ExpenseRow[][]): ExpenseRow[] {
