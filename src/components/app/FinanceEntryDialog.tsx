@@ -29,8 +29,6 @@ import {
   type DekontKind,
 } from "@/lib/dekont";
 import {
-  COLLECTION_CATEGORY,
-  FALLBACK_CATEGORY,
   FINANCE_MODE_LABELS,
   NO_PARTY,
   allowedCategories,
@@ -39,12 +37,11 @@ import {
   expenseCashOnly,
   expenseNeedsAccount,
   expenseSettlement,
-  hasDirectionChoice,
   isCashFlowMode,
   isDekontMode,
   isExpenseMode,
   isNoteMode,
-  modeDirection,
+  modeSwitchValues,
   normalizeEndpointKind,
   partyKind,
   resolveCategory,
@@ -86,6 +83,11 @@ export type FinanceEntryDialogProps = {
   categories: string[];
   modes?: FinanceMode[] | undefined;
   lock?: FinanceEntryLock | undefined;
+  /**
+   * Kilitli cariye bağlı ekranlarda (cari ekstre) tedarikçi seçimi sunulmaz:
+   * giriş kaydı bu cariye bağlı kalır, yanlış tedarikçiye tahsilat yazılamaz.
+   */
+  hideSupplierPicker?: boolean;
   transferParties?: boolean;
   busy?: boolean;
   submitLabel?: string;
@@ -116,6 +118,7 @@ export function FinanceEntryDialog({
   categories,
   modes = ["in", "out", "expense", "dekont", "virman", "debit_note", "credit_note"],
   lock,
+  hideSupplierPicker = false,
   transferParties = false,
   busy = false,
   submitLabel = "Kaydet",
@@ -150,31 +153,19 @@ export function FinanceEntryDialog({
   const set = (patch: Partial<FinanceEntryValues>) => onChange({ ...value, ...patch });
 
   function changeMode(nextMode: FinanceMode) {
-    const next: FinanceEntryValues = {
-      ...value,
-      mode: nextMode,
-      // Dekontta giriş ve çıkış birlikte kullanılır: seçili yön korunur.
-      direction: hasDirectionChoice(nextMode) ? value.direction : modeDirection(nextMode),
-    };
-    if (nextMode === "virman" && !transferParties) {
-      next.source_kind = "account";
-      next.target_kind = "account";
-      next.source_id = value.source_kind === "account" ? value.source_id : "";
-      next.target_id = value.target_kind === "account" ? value.target_id : "";
-    }
-    if (isDekontMode(nextMode)) {
-      // Dekont cari gerektirmez: cari bağlantısı ve otomatik başlık temizlenir.
-      next.customer_id = NO_PARTY;
-      next.supplier_id = NO_PARTY;
-      next.out_party_kind = "none";
-      if (!isDekontCategory(next.category)) {
-        next.category = dekontCategoryOf(next.direction === "in" ? "incoming" : "outgoing");
-      }
-    } else if (isDekontCategory(next.category)) {
-      // Dekont başlığı cari işlem listesinde görünmez; yön varsayılanına dönülür.
-      next.category = next.direction === "in" ? COLLECTION_CATEGORY : FALLBACK_CATEGORY;
-    }
-    onChange({ ...next, category: resolveCategory(next) });
+    // Virman dışı kayıtta iki uç da kasa / banka hesabıdır; virman seçilince
+    // hesap uçları korunur, cari uçlar temizlenir.
+    const base =
+      nextMode === "virman" && !transferParties
+        ? {
+            ...value,
+            source_kind: "account",
+            target_kind: "account",
+            source_id: value.source_kind === "account" ? value.source_id : "",
+            target_id: value.target_kind === "account" ? value.target_id : "",
+          }
+        : value;
+    onChange(modeSwitchValues(base, nextMode));
   }
 
   function changeDekontKind(kind: DekontKind) {
@@ -557,17 +548,19 @@ export function FinanceEntryDialog({
                         options={customerOptions}
                       />
                     </div>
-                    <div className="space-y-1">
-                      <Label>Tedarikçi (isteğe bağlı)</Label>
-                      <AccountSearch
-                        title="Tedarikçi"
-                        hideLabel
-                        disabled={Boolean(busy || lock?.party)}
-                        value={value.supplier_id || NO_PARTY}
-                        onChange={changeSupplier}
-                        options={supplierOptions}
-                      />
-                    </div>
+                    {!hideSupplierPicker && (
+                      <div className="space-y-1">
+                        <Label>Tedarikçi (isteğe bağlı)</Label>
+                        <AccountSearch
+                          title="Tedarikçi"
+                          hideLabel
+                          disabled={Boolean(busy || lock?.party)}
+                          value={value.supplier_id || NO_PARTY}
+                          onChange={changeSupplier}
+                          options={supplierOptions}
+                        />
+                      </div>
+                    )}
                   </>
                 )}
                 {mode === "out" && (

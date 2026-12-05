@@ -195,6 +195,45 @@ export function allowedCategories(mode: FinanceMode, categories: string[]): stri
 }
 
 /**
+ * Mod değişiminde form değerlerinin yeni hâli.
+ *
+ * Cari bağlantısı **korunur** (müşteri cari ekranından gider yazılabilir), yalnızca
+ * dekont seçildiğinde cari temizlenir. Başlık yeniden çözülür:
+ * - giriş/çıkış: cari varsa Tahsilat / Müşteri İadesi / Tedarikçi ödemesi yazılır,
+ * - gider (masraf): cari başlıkları gider başlığı değildir, nötr başlığa dönülür
+ *   (kullanıcı istediği gider başlığını seçer),
+ * - dekont: tür başlığı, dekonttan çıkışta ise yön varsayılanı.
+ */
+export function modeSwitchValues(
+  values: FinanceEntryValues,
+  nextMode: FinanceMode,
+): FinanceEntryValues {
+  const next: FinanceEntryValues = {
+    ...values,
+    mode: nextMode,
+    // Dekontta giriş ve çıkış birlikte kullanılır: seçili yön korunur.
+    direction: hasDirectionChoice(nextMode) ? values.direction : modeDirection(nextMode),
+  };
+  if (isDekontMode(nextMode)) {
+    // Dekont cari gerektirmez: cari bağlantısı ve otomatik başlık temizlenir.
+    next.customer_id = NO_PARTY;
+    next.supplier_id = NO_PARTY;
+    next.out_party_kind = "none";
+    if (!isDekontCategory(next.category)) {
+      next.category = dekontCategoryOf(next.direction === "in" ? "incoming" : "outgoing");
+    }
+  } else if (isDekontCategory(next.category)) {
+    // Dekont başlığı cari işlem listesinde görünmez; yön varsayılanına dönülür.
+    next.category = next.direction === "in" ? COLLECTION_CATEGORY : FALLBACK_CATEGORY;
+  } else if (isExpenseMode(nextMode) && derivedCategory(values)) {
+    // Tahsilat / iade / tedarikçi ödemesi başlıkları cari bağlantısından türetilir;
+    // gider kaydında bunlar gider başlığı değildir. Cari bağlantısı korunur.
+    next.category = FALLBACK_CATEGORY;
+  }
+  return { ...next, category: resolveCategory(next) };
+}
+
+/**
  * Gider (Masraf) kaydının kasa / banka ve cari seçimine etki eden alanları.
  * Bu alanlar dışında hiçbir şey seçimi değiştirmez; böylece aynı form değerleri
  * hem pencerede hem kaydetme doğrulamasında aynı sonucu verir.

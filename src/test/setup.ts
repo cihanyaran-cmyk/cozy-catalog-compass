@@ -62,3 +62,39 @@ Object.defineProperty(window, "matchMedia", {
     dispatchEvent: () => {},
   }),
 });
+
+/**
+ * jsdom bu tarayıcı API'lerini tanımlamaz; açılır liste (`cmdk`) ve Radix
+ * bileşenleri ölçüm / işaretçi yakalama çağrılarında hata veriyordu. Testler
+ * gerçek tarayıcı davranışını taklit eden bu boş uygulamalarla çalışır.
+ */
+if (typeof globalThis.ResizeObserver === "undefined") {
+  class NoopResizeObserver implements ResizeObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  Object.defineProperty(globalThis, "ResizeObserver", {
+    configurable: true,
+    writable: true,
+    value: NoopResizeObserver,
+  });
+}
+
+for (const method of ["hasPointerCapture", "setPointerCapture", "releasePointerCapture"] as const) {
+  if (!(method in Element.prototype)) {
+    Object.defineProperty(Element.prototype, method, {
+      configurable: true,
+      writable: true,
+      value: method === "hasPointerCapture" ? () => false : () => {},
+    });
+  }
+}
+
+if (!("scrollIntoView" in Element.prototype)) {
+  Object.defineProperty(Element.prototype, "scrollIntoView", {
+    configurable: true,
+    writable: true,
+    value: () => {},
+  });
+}

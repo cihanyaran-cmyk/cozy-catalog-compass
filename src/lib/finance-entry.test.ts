@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEKONT_CATEGORIES, DEKONT_FALLBACK_CATEGORY, DEKONT_KIND_CATEGORIES } from "./dekont";
+import { DEKONT_CATEGORIES, DEKONT_FALLBACK_CATEGORY, DEKONT_KIND_CATEGORIES, dekontCategoryOf } from "./dekont";
 import {
   COLLECTION_CATEGORY,
   CUSTOMER_REFUND_CATEGORY,
@@ -28,6 +28,7 @@ import {
   isDekontMode,
   isExpenseMode,
   modeDirection,
+  modeSwitchValues,
   normalizeEndpointKind,
   parseExpenseNote,
   partyKind,
@@ -548,3 +549,111 @@ describe("gider (masraf) kaydı", () => {
     expect(expenseAutoDescription("", "ABC Ltd.")).toBe("Diğer — ABC Ltd.");
   });
 });
+const fullEntry: FinanceEntryValues = {
+  mode: "in",
+  account_id: "acc-1",
+  direction: "in",
+  category: COLLECTION_CATEGORY,
+  customer_id: "c-1",
+  supplier_id: NO_PARTY,
+  source_kind: "account",
+  source_id: "",
+  target_kind: "account",
+  target_id: "",
+  party_kind: "customer",
+  party_id: "c-1",
+  out_party_kind: "customer",
+  expense_settlement: "account",
+  due_date: "",
+  document_no: "",
+  amount: "1500",
+  description: "Elden tahsilat",
+  date: "2026-02-01",
+};
+
+describe("mod değişimi", () => {
+  it("girişten çıkışa geçerken cari korunur, başlık Müşteri İadesi olur", () => {
+    const next = modeSwitchValues(fullEntry, "out");
+    expect(next.mode).toBe("out");
+    expect(next.direction).toBe("out");
+    expect(next.customer_id).toBe("c-1");
+    expect(next.category).toBe(CUSTOMER_REFUND_CATEGORY);
+    // Tutar, hesap ve açıklama kullanıcının girdiği gibi kalır.
+    expect(next.amount).toBe("1500");
+    expect(next.account_id).toBe("acc-1");
+    expect(next.description).toBe("Elden tahsilat");
+  });
+
+  it("gidere geçerken kilitli müşteri korunur, cari başlığı nötre döner", () => {
+    const next = modeSwitchValues(fullEntry, "expense");
+    expect(next.mode).toBe("expense");
+    expect(next.direction).toBe("out");
+    expect(next.customer_id).toBe("c-1");
+    expect(next.party_kind).toBe("customer");
+    // "Tahsilat" bir gider başlığı değildir: kullanıcı gider başlığını seçer.
+    expect(next.category).toBe(FALLBACK_CATEGORY);
+  });
+
+  it("giderden girişe dönüşte başlık yeniden Tahsilat olur", () => {
+    const expense: FinanceEntryValues = {
+      ...fullEntry,
+      mode: "expense",
+      direction: "out",
+      category: "Kira",
+    };
+    const next = modeSwitchValues(expense, "in");
+    expect(next.direction).toBe("in");
+    expect(next.category).toBe(COLLECTION_CATEGORY);
+    expect(next.customer_id).toBe("c-1");
+  });
+
+  it("giderde seçilmiş gider başlığı gider içinde korunur", () => {
+    const expense: FinanceEntryValues = {
+      ...fullEntry,
+      mode: "expense",
+      direction: "out",
+      category: "Kira",
+    };
+    expect(modeSwitchValues(expense, "expense").category).toBe("Kira");
+  });
+
+  it("dekonta geçerken cari temizlenir, dekont türü yazılır", () => {
+    const next = modeSwitchValues(fullEntry, "dekont");
+    expect(next.customer_id).toBe(NO_PARTY);
+    expect(next.supplier_id).toBe(NO_PARTY);
+    expect(next.out_party_kind).toBe("none");
+    expect(next.category).toBe(dekontCategoryOf("incoming"));
+  });
+
+  it("dekonttan girişe dönüşte başlık Tahsilat olur", () => {
+    const dekont: FinanceEntryValues = {
+      ...fullEntry,
+      mode: "dekont",
+      customer_id: NO_PARTY,
+      category: dekontCategoryOf("outgoing"),
+    };
+    expect(modeSwitchValues(dekont, "in").category).toBe(COLLECTION_CATEGORY);
+  });
+
+  it("tedarikçi bağlı çıkışta başlık Tedarikçi ödemesi olur", () => {
+    const supplierEntry: FinanceEntryValues = {
+      ...fullEntry,
+      mode: "in",
+      customer_id: NO_PARTY,
+      supplier_id: "s-1",
+      out_party_kind: "supplier",
+      category: FALLBACK_CATEGORY,
+    };
+    const next = modeSwitchValues(supplierEntry, "out");
+    expect(next.supplier_id).toBe("s-1");
+    expect(next.category).toBe(SUPPLIER_PAYMENT_CATEGORY);
+  });
+
+  it("dekont seçiliyken yön korunur (giriş / çıkış birlikte kullanılır)", () => {
+    const outEntry: FinanceEntryValues = { ...fullEntry, direction: "out" };
+    const next = modeSwitchValues(outEntry, "dekont");
+    expect(next.direction).toBe("out");
+    expect(next.category).toBe(dekontCategoryOf("outgoing"));
+  });
+});
+
